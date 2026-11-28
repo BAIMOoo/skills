@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI 生成代码清理"
+  short_description: "清理 AI 生成代码中的冗余并保持行为不变"
+  default_prompt: "使用 $ai-slop-cleaner 清理这段代码中的 AI 生成冗余，先保护现有行为，再逐项删除并验证。"

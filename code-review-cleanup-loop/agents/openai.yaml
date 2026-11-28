@@ -1,0 +1,3 @@
+interface:
+  display_name: "代码审查与清理循环"
+  short_description: "循环执行代码审查、问题修复和清理复核，直到同一份改动通过检查"

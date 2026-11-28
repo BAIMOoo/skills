@@ -1,0 +1,4 @@
+interface:
+  display_name: "文档精简"
+  short_description: "精简教程与配置说明，消除重复与内部黑话，统一对外口径并保留关键信息与有效链接"
+  default_prompt: "使用 $doc-concise 精简并检查指定文档，消除重复与对外部读者不友好的内部细节，统一口径并保持简洁清晰。"

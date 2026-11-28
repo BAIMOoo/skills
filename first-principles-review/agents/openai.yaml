@@ -1,0 +1,4 @@
+interface:
+  display_name: "第一性原理复核"
+  short_description: "复核会话分析与结论，区分证据、推断和未知，避免幻觉。"
+  default_prompt: "请使用 $first-principles-review 复核当前会话的分析，确认结论是否有证据支持。"
