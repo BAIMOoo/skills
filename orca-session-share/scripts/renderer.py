@@ -566,6 +566,17 @@ def _inject_visual_shim(raw_html: str) -> str:
     return _VISUAL_SHIM + "\n" + raw_html
 
 
+_ZOOM_HINT_SVG = (
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<circle cx="11" cy="11" r="7"></circle>'
+    '<line x1="21" y1="21" x2="16.65" y2="16.65"></line>'
+    '<line x1="11" y1="8" x2="11" y2="14"></line>'
+    '<line x1="8" y1="11" x2="14" y2="11"></line>'
+    '</svg>'
+)
+
+
 def _render_image_gallery(images: list[AssetRef]) -> str:
     if not images:
         return ""
@@ -577,6 +588,7 @@ def _render_image_gallery(images: list[AssetRef]) -> str:
             f'<button type="button" class="img-tile" data-lightbox-src="./{_esc(img.rel_path)}" '
             f'data-lightbox-alt="{_esc(alt)}">'
             f'<img class="chat-img" src="./{_esc(img.rel_path)}" alt="{_esc(alt)}" loading="lazy" />'
+            f'<span class="img-zoom-hint" aria-hidden="true">{_ZOOM_HINT_SVG}</span>'
             f"</button>"
         )
     return f'<div class="img-grid {cols}">{"".join(tiles)}</div>'
@@ -751,6 +763,44 @@ def _clip_text(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
     return text[: limit - 1].rstrip() + "…"
+
+
+def _build_share_summary(doc: SessionDocument, toc_records: list[dict[str, Any]]) -> str:
+    """Build a concise one-line plain-text summary for clipboard sharing."""
+    summary_core = ""
+    for rec in toc_records:
+        joined = " ".join(rec.get("excerpt_parts") or []).strip()
+        if joined:
+            summary_core = joined
+            break
+    if not summary_core:
+        for rec in toc_records:
+            t = str(rec.get("title") or "").strip()
+            if t:
+                summary_core = t
+                break
+    if not summary_core:
+        summary_core = "Orca 导出的对话记录"
+
+    summary_core = re.sub(r"\s+", " ", summary_core).strip()
+    if len(summary_core) > 72:
+        cut = -1
+        for mark in ("。", "！", "？", ".", "!", "?"):
+            pos = summary_core.find(mark, 28, 72)
+            if pos != -1 and (cut == -1 or pos < cut):
+                cut = pos
+        if cut != -1:
+            summary_core = summary_core[: cut + 1].strip()
+        else:
+            summary_core = _clip_text(summary_core, 72)
+
+    if len(toc_records) >= 2:
+        suffix = f"（共 {len(toc_records)} 轮对话）"
+    elif len(toc_records) == 1 and doc.assets:
+        suffix = f"（含 {len(doc.assets)} 张图片）"
+    else:
+        suffix = ""
+    return summary_core + suffix
 
 
 def render_bundle(doc: SessionDocument, out_dir: str | Path, *, mode: str = "clean") -> Path:
@@ -932,6 +982,7 @@ def render_bundle(doc: SessionDocument, out_dir: str | Path, *, mode: str = "cle
     minimap_hidden_attr = "" if toc_records else " hidden"
     mobile_nav_hidden_attr = "" if len(toc_records) >= 2 else " hidden"
     toc_html = "".join(toc_items_list) or '<div class="toc-empty">暂无提问目录</div>'
+    share_summary = _build_share_summary(doc, toc_records)
 
     provider_label = doc.provider.capitalize() if doc.provider else "Orca"
     mode_label = {"clean": "纯净对话", "standard": "含思考与工具摘要", "full": "完整详情"}.get(mode, mode)
@@ -949,6 +1000,7 @@ def render_bundle(doc: SessionDocument, out_dir: str | Path, *, mode: str = "cle
         provider=_esc(provider_label),
         mode_badge=_esc(mode_label),
         doc_meta_tail=_esc(doc_meta_tail),
+        share_summary=_esc(share_summary),
         turn_count=user_turn_idx,
         updated_at=_esc(updated_str),
         toc_items=toc_html,
@@ -1010,6 +1062,9 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
   --text-heading: 1.1875rem;
   --text-body: 0.96875rem;
   --text-sm: 0.8125rem;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
   --hl-kw: #6d28d9;
   --hl-str: #047857;
   --hl-num: #b45309;
@@ -1061,6 +1116,77 @@ body {{
   outline-offset: 2px;
 }}
 
+@keyframes doc-enter {{
+  from {{ opacity: 0; transform: translateY(10px); }}
+  to {{ opacity: 1; transform: translateY(0); }}
+}}
+@keyframes accent-sweep {{
+  from {{ transform: scaleX(0); }}
+  to {{ transform: scaleX(1); }}
+}}
+@keyframes bm-pop {{
+  0% {{ transform: scale(1); }}
+  38% {{ transform: scale(1.28); }}
+  70% {{ transform: scale(0.92); }}
+  100% {{ transform: scale(1); }}
+}}
+@keyframes turn-arrive {{
+  0% {{ box-shadow: 0 0 0 0 var(--accent-soft); }}
+  28% {{ box-shadow: 0 0 0 4px var(--accent-soft), 0 0 0 1.5px var(--accent); }}
+  100% {{ box-shadow: 0 0 0 0 transparent; }}
+}}
+@keyframes nudge-up {{
+  0%, 100% {{ transform: translateY(0); }}
+  45% {{ transform: translateY(-2.5px); }}
+}}
+@keyframes nudge-down {{
+  0%, 100% {{ transform: translateY(0); }}
+  45% {{ transform: translateY(2.5px); }}
+}}
+@keyframes copy-pop {{
+  0% {{ transform: scale(0.92); }}
+  50% {{ transform: scale(1.04); }}
+  100% {{ transform: scale(1); }}
+}}
+@keyframes lb-zoom-in {{
+  from {{ opacity: 0; transform: scale(0.94); }}
+  to {{ opacity: 1; transform: scale(1); }}
+}}
+@keyframes lb-slide-left {{
+  from {{ opacity: 0; transform: translateX(-18px); }}
+  to {{ opacity: 1; transform: translateX(0); }}
+}}
+@keyframes lb-slide-right {{
+  from {{ opacity: 0; transform: translateX(18px); }}
+  to {{ opacity: 1; transform: translateX(0); }}
+}}
+
+html.theme-switching body,
+html.theme-switching .topbar,
+html.theme-switching .msg-user-card,
+html.theme-switching .code-block,
+html.theme-switching .table-wrap,
+html.theme-switching .md-alert,
+html.theme-switching .visual-card,
+html.theme-switching .question-card,
+html.theme-switching .activity-item,
+html.theme-switching .minimap-popover,
+html.theme-switching .mobile-turn-nav,
+html.theme-switching .toc-drawer,
+html.theme-switching .toc-item {{
+  transition: background-color 240ms ease, color 240ms ease, border-color 240ms ease;
+}}
+
+[data-reveal="pending"] {{
+  opacity: 0;
+  transform: translateY(14px);
+}}
+[data-reveal="done"] {{
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 420ms var(--ease-out-expo), transform 420ms var(--ease-out-expo);
+}}
+
 /* Borderless-to-frosted top bar */
 .topbar {{
   position: sticky;
@@ -1104,6 +1230,10 @@ body {{
 .brand-logo {{
   color: var(--accent);
   flex-shrink: 0;
+  transition: transform 240ms var(--ease-spring);
+}}
+.brand-wrap:hover .brand-logo {{
+  transform: rotate(-10deg) scale(1.08);
 }}
 .brand-wordmark {{
   font-size: 1rem;
@@ -1151,17 +1281,84 @@ body {{
   font-size: var(--text-sm);
   font-family: inherit;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1), transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
 }}
 .ghost-btn:hover {{
   background: var(--surface);
   border-color: var(--border-strong);
 }}
+.ghost-btn.is-pressed {{
+  transform: scale(0.95);
+}}
+.share-btn[data-copied="true"] {{
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  animation: copy-pop 260ms var(--ease-spring);
+}}
+.share-toast {{
+  position: fixed;
+  left: 50%;
+  top: 68px;
+  z-index: 55;
+  max-width: calc(100vw - 32px);
+  background: var(--fg);
+  color: var(--bg);
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  box-shadow: var(--shadow-popover);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-50%, -8px, 0) scale(0.96);
+  transition: opacity 180ms var(--ease-smooth), transform 220ms var(--ease-out-expo);
+}}
+.share-toast.open {{
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0) scale(1);
+}}
+.haptic-offscreen {{
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}}
+.haptic-host {{
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}}
+.ios-haptic-overlay {{
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 2;
+  appearance: auto;
+  -webkit-tap-highlight-color: transparent;
+}}
+.ios-haptic-overlay:disabled {{
+  pointer-events: none;
+  cursor: default;
+}}
 .segmented-theme {{
+  position: relative;
   display: inline-flex;
   align-items: center;
   padding: 2px;
@@ -1169,7 +1366,23 @@ body {{
   background: var(--surface);
   border: 1px solid var(--border);
 }}
+.seg-thumb {{
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 30px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--fg);
+  pointer-events: none;
+  transition: transform 260ms var(--ease-spring), background-color 200ms var(--ease-smooth);
+}}
+html.dark .seg-thumb {{
+  transform: translateX(30px);
+}}
 .seg-opt {{
+  position: relative;
+  z-index: 1;
   appearance: none;
   border: 0;
   background: transparent;
@@ -1181,12 +1394,20 @@ body {{
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: color 180ms var(--ease-smooth);
+}}
+.seg-opt svg {{
+  transition: transform 280ms var(--ease-spring);
 }}
 .seg-opt:hover {{ color: var(--fg); }}
 .seg-opt[aria-pressed="true"] {{
-  background: var(--fg);
   color: var(--bg);
+}}
+#theme-light[aria-pressed="true"] svg {{
+  transform: rotate(18deg);
+}}
+#theme-dark[aria-pressed="true"] svg {{
+  transform: rotate(-12deg);
 }}
 .read-progress {{
   position: absolute;
@@ -1200,7 +1421,7 @@ body {{
 .read-progress-bar {{
   width: 100%;
   height: 100%;
-  background: var(--accent);
+  background: linear-gradient(90deg, var(--accent) 0%, var(--accent) 76%, var(--violet) 90%, var(--coral) 100%);
   transform-origin: left center;
   transform: scaleX(0);
   opacity: 0;
@@ -1231,6 +1452,8 @@ body {{
   height: 2px;
   border-radius: 999px;
   background: linear-gradient(90deg, var(--accent) 0 46%, var(--coral) 46% 74%, var(--violet) 74% 100%);
+  transform-origin: left center;
+  animation: accent-sweep 520ms var(--ease-out-expo) 110ms both;
 }}
 .doc-header h1 {{
   margin: 0 0 12px;
@@ -1240,6 +1463,7 @@ body {{
   letter-spacing: -0.035em;
   color: var(--fg);
   overflow-wrap: anywhere;
+  animation: doc-enter 420ms var(--ease-out-expo) both;
 }}
 .doc-meta {{
   display: flex;
@@ -1249,6 +1473,7 @@ body {{
   font-size: var(--text-sm);
   color: var(--muted-fg);
   font-variant-numeric: tabular-nums;
+  animation: doc-enter 420ms var(--ease-out-expo) 55ms both;
 }}
 .mira-accent-chip {{
   display: inline-flex;
@@ -1288,6 +1513,9 @@ body {{
   border: 1px solid var(--user-bubble-border);
   border-radius: 16px;
   padding: 13px 18px;
+}}
+.msg-user-wrap.just-jumped .msg-user-card {{
+  animation: turn-arrive 920ms var(--ease-out-expo);
 }}
 .msg-user-time {{
   font-size: var(--text-sm);
@@ -1396,6 +1624,10 @@ body {{
   overflow: hidden;
   background: var(--card);
   box-shadow: var(--shadow-card);
+  transition: border-color 180ms var(--ease-smooth);
+}}
+.code-block:hover {{
+  border-color: var(--border-strong);
 }}
 .code-head {{
   display: flex;
@@ -1418,7 +1650,7 @@ body {{
   color: var(--muted-fg);
   font-size: var(--text-sm);
   font-family: inherit;
-  padding: 2px 6px;
+  padding: 2px 7px;
   border-radius: 6px;
   cursor: pointer;
   display: inline-flex;
@@ -1429,6 +1661,11 @@ body {{
 .copy-btn:hover {{
   background: var(--card);
   color: var(--fg);
+}}
+.copy-btn[data-copied="true"] {{
+  color: var(--accent);
+  background: var(--accent-soft);
+  animation: copy-pop 260ms var(--ease-spring);
 }}
 .code-block pre {{
   margin: 0;
@@ -1516,6 +1753,7 @@ body {{
   align-items: flex-start;
 }}
 .img-tile {{
+  position: relative;
   display: block;
   font-size: 0;
   line-height: 0;
@@ -1527,11 +1765,34 @@ body {{
   border-radius: 10px;
   overflow: hidden;
   cursor: zoom-in;
-  transition: opacity 160ms cubic-bezier(0.22, 1, 0.36, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 200ms var(--ease-out-expo), box-shadow 200ms var(--ease-out-expo), border-color 180ms var(--ease-smooth);
 }}
 .img-tile:hover {{
-  opacity: 0.94;
-  transform: scale(1.005);
+  transform: translateY(-2px) scale(1.01);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card);
+}}
+.img-zoom-hint {{
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: rgba(22, 24, 26, 0.72);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: translateY(3px) scale(0.9);
+  pointer-events: none;
+  transition: opacity 160ms var(--ease-smooth), transform 180ms var(--ease-spring);
+}}
+.img-tile:hover .img-zoom-hint,
+.img-tile:focus-visible .img-zoom-hint {{
+  opacity: 1;
+  transform: translateY(0) scale(1);
 }}
 .img-tile img {{
   display: block;
@@ -1564,6 +1825,11 @@ body {{
   overflow: hidden;
   background: var(--card);
   box-shadow: var(--shadow-mira-offset);
+  transition: transform 200ms var(--ease-out-expo), box-shadow 200ms var(--ease-out-expo);
+}}
+.visual-card:hover {{
+  transform: translate(-1.5px, -1.5px);
+  box-shadow: 4px 4px 0 var(--accent);
 }}
 .visual-head {{
   display: flex;
@@ -1737,7 +2003,7 @@ body {{
 .minimap-popover {{
   position: fixed;
   left: 70px;
-  top: 50%;
+  top: 0;
   width: 340px;
   max-width: calc(100vw - 88px);
   background: var(--card);
@@ -1749,8 +2015,11 @@ body {{
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
-  transform: translateX(-4px);
-  transition: opacity 160ms cubic-bezier(0.22, 1, 0.36, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translate3d(-8px, var(--pop-y, 200px), 0) scale(0.97);
+  transition: opacity 180ms var(--ease-smooth), transform 220ms var(--ease-out-expo);
+}}
+.minimap-popover.no-glide {{
+  transition: none !important;
 }}
 .minimap-popover::before {{
   content: "";
@@ -1763,7 +2032,7 @@ body {{
 .minimap-popover[data-open="true"] {{
   opacity: 1;
   pointer-events: auto;
-  transform: translateX(0);
+  transform: translate3d(0, var(--pop-y, 200px), 0) scale(1);
 }}
 .minimap-pop-head {{
   display: flex;
@@ -1807,6 +2076,9 @@ body {{
 }}
 .minimap-pop-bm[aria-pressed="true"] svg {{
   fill: currentColor;
+}}
+.minimap-pop-bm.popping svg {{
+  animation: bm-pop 340ms var(--ease-spring);
 }}
 .minimap-pop-excerpt {{
   font-size: 0.875rem;
@@ -1874,10 +2146,17 @@ body {{
   background: var(--surface);
   color: var(--accent);
 }}
-.mobile-turn-btn:active:not(:disabled) {{
+.mobile-turn-btn:active:not(:disabled),
+.mobile-turn-btn.is-pressed:not(:disabled) {{
   background: var(--accent-soft);
   color: var(--accent);
   transform: scale(0.94);
+}}
+#mobile-prev-turn.nudging svg {{
+  animation: nudge-up 260ms var(--ease-spring);
+}}
+#mobile-next-turn.nudging svg {{
+  animation: nudge-down 260ms var(--ease-spring);
 }}
 .mobile-turn-btn:disabled {{
   opacity: 0.3;
@@ -1916,7 +2195,7 @@ body {{
   border-left: 1px solid var(--border);
   z-index: 50;
   transform: translateX(100%);
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 260ms var(--ease-out-expo);
   display: flex;
   flex-direction: column;
 }}
@@ -1947,8 +2226,22 @@ body {{
   border: 1px solid var(--border);
   color: var(--fg);
   text-decoration: none;
-  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 0;
+  transform: translateX(10px);
+  transition: opacity 240ms var(--ease-out-expo), transform 240ms var(--ease-out-expo), background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }}
+.toc-drawer.open .toc-item {{
+  opacity: 1;
+  transform: translateX(0);
+}}
+.toc-drawer.open .toc-item:nth-child(1) {{ transition-delay: 22ms; }}
+.toc-drawer.open .toc-item:nth-child(2) {{ transition-delay: 44ms; }}
+.toc-drawer.open .toc-item:nth-child(3) {{ transition-delay: 66ms; }}
+.toc-drawer.open .toc-item:nth-child(4) {{ transition-delay: 88ms; }}
+.toc-drawer.open .toc-item:nth-child(5) {{ transition-delay: 110ms; }}
+.toc-drawer.open .toc-item:nth-child(6) {{ transition-delay: 132ms; }}
+.toc-drawer.open .toc-item:nth-child(7) {{ transition-delay: 154ms; }}
+.toc-drawer.open .toc-item:nth-child(8) {{ transition-delay: 176ms; }}
 .toc-item:hover {{
   background: var(--surface);
   border-color: var(--border-strong);
@@ -2080,6 +2373,15 @@ body {{
   border-radius: 8px;
   object-fit: contain;
 }}
+.lightbox.open img {{
+  animation: lb-zoom-in 240ms var(--ease-out-expo);
+}}
+.lightbox img.slide-left {{
+  animation: lb-slide-left 220ms var(--ease-out-expo);
+}}
+.lightbox img.slide-right {{
+  animation: lb-slide-right 220ms var(--ease-out-expo);
+}}
 
 .doc-footer {{
   margin-top: 48px;
@@ -2097,12 +2399,17 @@ body {{
 @media (max-width: 1023px) {{
   .minimap-rail, .minimap-popover {{ display: none !important; }}
   #toc-toggle {{ display: inline-flex; }}
-  .mobile-turn-nav {{ display: flex; }}
+  .mobile-turn-nav {{
+    display: flex;
+    animation: doc-enter 360ms var(--ease-out-expo) both;
+  }}
   .page-shell {{ padding: 16px 20px 112px; }}
 }}
 @media (max-width: 640px) {{
   .topbar-inner {{ padding: 0 14px; }}
   .topbar-sep, .topbar-doc-title {{ display: none; }}
+  .top-actions {{ gap: 6px; }}
+  .ghost-btn {{ padding: 5px 8px; gap: 5px; }}
   .page-shell {{ padding: 12px 14px 108px; }}
   .doc-header {{ padding: 10px 0 20px; margin-bottom: 20px; }}
   .msg-user-card {{ max-width: 94%; padding: 11px 15px; }}
@@ -2110,9 +2417,15 @@ body {{
 }}
 @media (prefers-reduced-motion: reduce) {{
   html {{ scroll-behavior: auto; }}
+  [data-reveal="pending"] {{
+    opacity: 1 !important;
+    transform: none !important;
+  }}
   *, *::before, *::after {{
     transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
   }}
 }}
 </style>
@@ -2133,6 +2446,14 @@ body {{
       <span class="topbar-doc-title" title="{title}">{title}</span>
     </div>
     <div class="top-actions">
+      <button type="button" class="ghost-btn share-btn" id="share-btn" data-share-title="{title}" data-share-summary="{share_summary}" aria-label="复制分享链接与简介" title="复制分享链接与简介">
+        <svg class="icon-share" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"></path>
+          <polyline points="16 6 12 2 8 6"></polyline>
+          <line x1="12" y1="2" x2="12" y2="15"></line>
+        </svg>
+        <span>分享</span>
+      </button>
       <button type="button" class="ghost-btn" id="toc-toggle">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
           <line x1="4" y1="6" x2="20" y2="6"></line>
@@ -2142,6 +2463,7 @@ body {{
         <span>目录</span>
       </button>
       <div class="segmented-theme" role="group" aria-label="颜色主题">
+        <span class="seg-thumb" aria-hidden="true"></span>
         <button type="button" class="seg-opt" id="theme-light" data-theme-choice="light" aria-label="浅色主题" aria-pressed="false">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4"></circle>
@@ -2229,8 +2551,66 @@ body {{
   <button type="button" class="lightbox-nav next" id="lightbox-next" aria-label="下一张" hidden>›</button>
 </div>
 
+<div class="share-toast" id="share-toast" role="status" aria-live="polite"></div>
+<label class="haptic-offscreen" id="orca-haptic-label" for="orca-haptic-sw" aria-hidden="true">
+  <input type="checkbox" switch id="orca-haptic-sw" tabindex="-1" aria-hidden="true" />
+</label>
+
 <script>
 (function () {{
+  var prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var isIOS = /iP(hone|ad|od)/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+  var hapticLabel = document.getElementById('orca-haptic-label');
+
+  function triggerHaptic(ms, sourceBtn) {{
+    if (prefersReduced) return;
+    try {{
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {{
+        navigator.vibrate(ms || 10);
+        return;
+      }}
+    }} catch (e) {{}}
+    if (isIOS && hapticLabel && !(sourceBtn && sourceBtn._fromIosOverlay)) {{
+      try {{ hapticLabel.click(); }} catch (e) {{}}
+    }}
+  }}
+
+  function attachIosHapticOverlay(btn) {{
+    if (!btn || !isIOS || prefersReduced || !btn.parentNode) return;
+    if (btn._hapticInput) return;
+    var host = document.createElement('span');
+    host.className = 'haptic-host';
+    btn.parentNode.insertBefore(host, btn);
+    host.appendChild(btn);
+    var inp = document.createElement('input');
+    inp.type = 'checkbox';
+    inp.setAttribute('switch', '');
+    inp.className = 'ios-haptic-overlay';
+    inp.tabIndex = -1;
+    inp.setAttribute('aria-hidden', 'true');
+    inp.disabled = !!btn.disabled;
+    host.appendChild(inp);
+    btn._hapticInput = inp;
+    inp.addEventListener('touchstart', function () {{
+      if (!btn.disabled) btn.classList.add('is-pressed');
+    }}, {{ passive: true }});
+    inp.addEventListener('touchend', function () {{
+      btn.classList.remove('is-pressed');
+    }}, {{ passive: true }});
+    inp.addEventListener('touchcancel', function () {{
+      btn.classList.remove('is-pressed');
+    }}, {{ passive: true }});
+    inp.addEventListener('change', function () {{
+      if (btn.disabled) {{
+        inp.disabled = true;
+        return;
+      }}
+      btn._fromIosOverlay = true;
+      btn.click();
+      btn._fromIosOverlay = false;
+    }});
+  }}
+
   function isDark() {{ return document.documentElement.classList.contains('dark'); }}
   function syncVisualThemes() {{
     var scheme = isDark() ? 'dark' : 'light';
@@ -2249,7 +2629,13 @@ body {{
     btnLight.setAttribute('aria-pressed', dark ? 'false' : 'true');
     btnDark.setAttribute('aria-pressed', dark ? 'true' : 'false');
   }}
+  var themeSwitchTimer = null;
   function setDarkTheme(dark) {{
+    document.documentElement.classList.add('theme-switching');
+    if (themeSwitchTimer) clearTimeout(themeSwitchTimer);
+    themeSwitchTimer = setTimeout(function () {{
+      document.documentElement.classList.remove('theme-switching');
+    }}, 260);
     document.documentElement.classList.toggle('dark', dark);
     document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
     try {{ localStorage.setItem('orca-share-theme', dark ? 'dark' : 'light'); }} catch (e) {{}}
@@ -2257,8 +2643,8 @@ body {{
     syncVisualThemes();
   }}
   updateThemeControls();
-  btnLight.addEventListener('click', function () {{ setDarkTheme(false); }});
-  btnDark.addEventListener('click', function () {{ setDarkTheme(true); }});
+  btnLight.addEventListener('click', function () {{ triggerHaptic(10, btnLight); setDarkTheme(false); }});
+  btnDark.addEventListener('click', function () {{ triggerHaptic(10, btnDark); setDarkTheme(true); }});
 
   // Topbar scroll state + progress bar + ChatGPT-style minimap TOC
   var topbar = document.getElementById('topbar');
@@ -2309,6 +2695,7 @@ body {{
 
   function openPopoverForTick(tick) {{
     if (!tick || !popover) return;
+    var wasOpen = popover.getAttribute('data-open') === 'true';
     var idx = Number(tick.getAttribute('data-idx') || 0);
     var targetId = tick.getAttribute('data-target') || '';
     hoveredIdx = idx;
@@ -2322,13 +2709,20 @@ body {{
     popBm.setAttribute('aria-pressed', bookmarked[targetId] ? 'true' : 'false');
     popover.setAttribute('data-current-target', targetId);
 
-    popover.setAttribute('data-open', 'true');
     var rect = tick.getBoundingClientRect();
     var popH = popover.offsetHeight || 156;
     var topPx = Math.round(rect.top + (rect.height / 2) - (popH / 2));
     var maxTop = Math.max(68, window.innerHeight - popH - 18);
     topPx = Math.max(68, Math.min(topPx, maxTop));
-    popover.style.top = topPx + 'px';
+    if (!wasOpen) {{
+      popover.classList.add('no-glide');
+      popover.style.setProperty('--pop-y', topPx + 'px');
+      void popover.offsetHeight;
+      popover.classList.remove('no-glide');
+    }} else {{
+      popover.style.setProperty('--pop-y', topPx + 'px');
+    }}
+    popover.setAttribute('data-open', 'true');
   }}
 
   function hidePopover() {{
@@ -2350,11 +2744,64 @@ body {{
     }}
   }}
 
+  var revealEls = Array.prototype.slice.call(document.querySelectorAll('.msg-user-wrap, .msg-assistant, .visual-card'));
+  var revealObserver = null;
+
+  function flushVisibleReveals(upToEl) {{
+    var y = window.scrollY || document.documentElement.scrollTop || 0;
+    var atBottom = y + window.innerHeight >= document.documentElement.scrollHeight - 4;
+    var cutoff = upToEl
+      ? (upToEl.getBoundingClientRect().top + window.innerHeight)
+      : (atBottom ? Infinity : window.innerHeight * 0.96);
+    for (var ri = 0; ri < revealEls.length; ri++) {{
+      var rel = revealEls[ri];
+      if (rel.getAttribute('data-reveal') === 'pending') {{
+        if (rel.getBoundingClientRect().top <= cutoff) {{
+          rel.setAttribute('data-reveal', 'done');
+          if (revealObserver) revealObserver.unobserve(rel);
+        }}
+      }}
+    }}
+  }}
+
+  if (!prefersReduced && 'IntersectionObserver' in window) {{
+    revealObserver = new IntersectionObserver(function (entries) {{
+      for (var ei = 0; ei < entries.length; ei++) {{
+        if (entries[ei].isIntersecting) {{
+          entries[ei].target.setAttribute('data-reveal', 'done');
+          revealObserver.unobserve(entries[ei].target);
+        }}
+      }}
+    }}, {{ rootMargin: '0px 0px -6% 0px', threshold: 0.01 }});
+    for (var rv = 0; rv < revealEls.length; rv++) {{
+      var rRect = revealEls[rv].getBoundingClientRect();
+      if (rRect.top >= window.innerHeight * 0.94) {{
+        revealEls[rv].setAttribute('data-reveal', 'pending');
+        revealObserver.observe(revealEls[rv]);
+      }}
+    }}
+  }}
+
+  function triggerPulseClass(el, cls, ms) {{
+    if (!el || prefersReduced) return;
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+    clearTimeout(el._pulseTimer);
+    el._pulseTimer = setTimeout(function () {{
+      el.classList.remove(cls);
+    }}, ms);
+  }}
+
   function scrollToTurnId(targetId) {{
     if (!targetId) return;
     var el = document.getElementById(targetId);
-    if (el && el.scrollIntoView) {{
-      el.scrollIntoView({{ behavior: 'smooth', block: 'start' }});
+    if (el) {{
+      flushVisibleReveals(el);
+      if (el.scrollIntoView) {{
+        el.scrollIntoView({{ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' }});
+      }}
+      triggerPulseClass(el, 'just-jumped', 950);
     }}
   }}
 
@@ -2387,12 +2834,14 @@ body {{
     }});
     popBm.addEventListener('click', function (ev) {{
       ev.stopPropagation();
+      triggerHaptic(10, popBm);
       var tgt = popover.getAttribute('data-current-target') || '';
       if (!tgt) return;
       var nextState = !bookmarked[tgt];
       if (nextState) bookmarked[tgt] = true;
       else delete bookmarked[tgt];
       popBm.setAttribute('aria-pressed', nextState ? 'true' : 'false');
+      if (nextState) triggerPulseClass(popBm, 'popping', 360);
       for (var k = 0; k < ticks.length; k++) {{
         if (ticks[k].getAttribute('data-target') === tgt) {{
           ticks[k].setAttribute('data-bookmarked', nextState ? 'true' : 'false');
@@ -2448,16 +2897,22 @@ body {{
     if (!mobilePrevBtn || !mobileNextBtn) return;
     mobilePrevBtn.disabled = !findPrevUserTurn();
     mobileNextBtn.disabled = !findNextUserTurn();
+    if (mobilePrevBtn._hapticInput) mobilePrevBtn._hapticInput.disabled = mobilePrevBtn.disabled;
+    if (mobileNextBtn._hapticInput) mobileNextBtn._hapticInput.disabled = mobileNextBtn.disabled;
   }}
 
   if (mobilePrevBtn) {{
     mobilePrevBtn.addEventListener('click', function () {{
+      triggerHaptic(10, mobilePrevBtn);
+      triggerPulseClass(mobilePrevBtn, 'nudging', 280);
       var target = findPrevUserTurn();
       if (target) scrollToTurnId(target.id);
     }});
   }}
   if (mobileNextBtn) {{
     mobileNextBtn.addEventListener('click', function () {{
+      triggerHaptic(10, mobileNextBtn);
+      triggerPulseClass(mobileNextBtn, 'nudging', 280);
       var target = findNextUserTurn();
       if (target) scrollToTurnId(target.id);
     }});
@@ -2487,6 +2942,7 @@ body {{
       }}
     }}
     updateMobileTurnNav();
+    flushVisibleReveals(null);
   }}
   updateScrollState();
   window.addEventListener('resize', updateMobileTurnNav, {{ passive: true }});
@@ -2510,40 +2966,130 @@ body {{
     vFrames[vf].addEventListener('load', syncVisualThemes);
   }}
 
-  // Copy buttons
-  var copyDefaultHtml = null;
+  // Clipboard helpers + Share link & summary + Code copy buttons
+  var COPY_ICON_HTML = '<svg class="icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+  var SHARE_ICON_HTML = '<svg class="icon-share" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>';
+  var CHECK_ICON_HTML = '<svg class="icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+
+  function fallbackCopyText(text) {{
+    try {{
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      ta.style.top = '0';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      var ok = document.execCommand && document.execCommand('copy');
+      document.body.removeChild(ta);
+      return !!ok;
+    }} catch (e) {{
+      return false;
+    }}
+  }}
+
+  function copyTextReliable(text) {{
+    if (navigator.clipboard && navigator.clipboard.writeText) {{
+      return navigator.clipboard.writeText(text).then(function () {{ return true; }}, function () {{
+        return fallbackCopyText(text);
+      }});
+    }}
+    return Promise.resolve(fallbackCopyText(text));
+  }}
+
+  var shareBtn = document.getElementById('share-btn');
+  var shareToast = document.getElementById('share-toast');
+  var toastTimer = null;
+  function showShareToast(msg, ms) {{
+    if (!shareToast) return;
+    shareToast.textContent = msg;
+    shareToast.classList.add('open');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {{
+      shareToast.classList.remove('open');
+    }}, ms || 2000);
+  }}
+
+  if (shareBtn) {{
+    shareBtn.addEventListener('click', function () {{
+      triggerHaptic(10, shareBtn);
+      var cleanUrl = (window.location.href || '').split('#')[0];
+      var shareTitle = shareBtn.getAttribute('data-share-title') || document.title || 'Orca 对话分享';
+      var shareSummary = shareBtn.getAttribute('data-share-summary') || '';
+      var payload = '【' + shareTitle + '】\\n' + (shareSummary ? shareSummary + '\\n' : '') + cleanUrl;
+      copyTextReliable(payload).then(function (ok) {{
+        if (!ok) {{
+          showShareToast('复制失败，请手动复制地址栏链接', 2200);
+          return;
+        }}
+        var span = shareBtn.querySelector('span');
+        var svg = shareBtn.querySelector('svg');
+        if (svg) svg.outerHTML = CHECK_ICON_HTML;
+        if (span) span.textContent = '已复制';
+        shareBtn.setAttribute('data-copied', 'true');
+        showShareToast('已复制网页简介与链接', 2000);
+        clearTimeout(shareBtn._shareTimer);
+        shareBtn._shareTimer = setTimeout(function () {{
+          var curSvg = shareBtn.querySelector('svg');
+          if (curSvg) curSvg.outerHTML = SHARE_ICON_HTML;
+          if (span) span.textContent = '分享';
+          shareBtn.removeAttribute('data-copied');
+        }}, 1800);
+      }});
+    }});
+  }}
+
   document.addEventListener('click', function (ev) {{
     var btn = ev.target && ev.target.closest ? ev.target.closest('[data-copy]') : null;
     if (!btn) return;
     var block = btn.closest('.code-block');
     var code = block ? block.querySelector('pre code') : null;
     if (!code) return;
+    triggerHaptic(10, btn);
     var text = code.textContent || '';
-    if (navigator.clipboard && navigator.clipboard.writeText) {{
-      navigator.clipboard.writeText(text).then(function () {{
-        if (!copyDefaultHtml) copyDefaultHtml = btn.innerHTML;
-        var span = btn.querySelector('span');
-        if (span) span.textContent = '已复制';
-        setTimeout(function () {{
-          if (span) span.textContent = '复制';
-        }}, 1400);
-      }});
-    }}
+    copyTextReliable(text).then(function (ok) {{
+      if (!ok) return;
+      var span = btn.querySelector('span');
+      var svg = btn.querySelector('svg');
+      if (svg) svg.outerHTML = CHECK_ICON_HTML;
+      if (span) span.textContent = '已复制';
+      btn.setAttribute('data-copied', 'true');
+      clearTimeout(btn._copyTimer);
+      btn._copyTimer = setTimeout(function () {{
+        var curSvg = btn.querySelector('svg');
+        if (curSvg) curSvg.outerHTML = COPY_ICON_HTML;
+        if (span) span.textContent = '复制';
+        btn.removeAttribute('data-copied');
+      }}, 1500);
+    }});
   }});
 
   // Mobile/tablet TOC drawer
   var tocDrawer = document.getElementById('toc-drawer');
   var tocBackdrop = document.getElementById('toc-backdrop');
+  var tocToggleBtn = document.getElementById('toc-toggle');
   function setToc(open) {{
     tocDrawer.classList.toggle('open', open);
     tocBackdrop.classList.toggle('open', open);
   }}
-  document.getElementById('toc-toggle').addEventListener('click', function () {{ setToc(true); }});
+  tocToggleBtn.addEventListener('click', function () {{ triggerHaptic(10, tocToggleBtn); setToc(true); }});
   document.getElementById('toc-close').addEventListener('click', function () {{ setToc(false); }});
   tocBackdrop.addEventListener('click', function () {{ setToc(false); }});
   tocDrawer.addEventListener('click', function (ev) {{
     if (ev.target && ev.target.closest && ev.target.closest('a.toc-item')) setToc(false);
   }});
+
+  attachIosHapticOverlay(mobilePrevBtn);
+  attachIosHapticOverlay(mobileNextBtn);
+  attachIosHapticOverlay(shareBtn);
+  attachIosHapticOverlay(btnLight);
+  attachIosHapticOverlay(btnDark);
+  attachIosHapticOverlay(tocToggleBtn);
+  attachIosHapticOverlay(popBm);
+  updateMobileTurnNav();
 
   // Lightbox with gallery navigation
   var lb = document.getElementById('lightbox');
@@ -2560,10 +3106,15 @@ body {{
     if (gSrc) galleryItems.push({{ src: gSrc, alt: gAlt, node: gNode }});
   }}
   var currentLbIdx = 0;
-  function showLbIndex(idx) {{
+  function showLbIndex(idx, dir) {{
     if (!galleryItems.length) return;
     currentLbIdx = (idx + galleryItems.length) % galleryItems.length;
     var cur = galleryItems[currentLbIdx];
+    lbImg.classList.remove('slide-left', 'slide-right');
+    if ((dir === -1 || dir === 1) && !prefersReduced) {{
+      void lbImg.offsetWidth;
+      lbImg.classList.add(dir === 1 ? 'slide-right' : 'slide-left');
+    }}
     lbImg.src = cur.src;
     lbImg.alt = cur.alt;
     lbCounter.textContent = (currentLbIdx + 1) + ' / ' + galleryItems.length;
@@ -2580,11 +3131,12 @@ body {{
       galleryItems.push({{ src: src, alt: alt || '', node: targetNode }});
       found = galleryItems.length - 1;
     }}
-    showLbIndex(found);
+    showLbIndex(found, 0);
     lb.classList.add('open');
   }}
   function closeLb() {{
     lb.classList.remove('open');
+    lbImg.classList.remove('slide-left', 'slide-right');
     lbImg.src = '';
   }}
   document.addEventListener('click', function (ev) {{
@@ -2597,15 +3149,15 @@ body {{
       openLbForNode(ev.target, ev.target.getAttribute('src'), ev.target.getAttribute('alt'));
     }}
   }});
-  lbPrev.addEventListener('click', function (ev) {{ ev.stopPropagation(); showLbIndex(currentLbIdx - 1); }});
-  lbNext.addEventListener('click', function (ev) {{ ev.stopPropagation(); showLbIndex(currentLbIdx + 1); }});
+  lbPrev.addEventListener('click', function (ev) {{ ev.stopPropagation(); showLbIndex(currentLbIdx - 1, -1); }});
+  lbNext.addEventListener('click', function (ev) {{ ev.stopPropagation(); showLbIndex(currentLbIdx + 1, 1); }});
   document.getElementById('lightbox-close').addEventListener('click', closeLb);
   lb.addEventListener('click', function (ev) {{ if (ev.target === lb) closeLb(); }});
   document.addEventListener('keydown', function (ev) {{
     if (ev.key === 'Escape') {{ closeLb(); setToc(false); hidePopover(); }}
     else if (lb.classList.contains('open') && galleryItems.length > 1) {{
-      if (ev.key === 'ArrowLeft') showLbIndex(currentLbIdx - 1);
-      else if (ev.key === 'ArrowRight') showLbIndex(currentLbIdx + 1);
+      if (ev.key === 'ArrowLeft') showLbIndex(currentLbIdx - 1, -1);
+      else if (ev.key === 'ArrowRight') showLbIndex(currentLbIdx + 1, 1);
     }}
   }});
 
