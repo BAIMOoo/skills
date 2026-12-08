@@ -22,10 +22,11 @@ If `~/.orca/session-share.json` does not exist yet, read [references/publishers.
    - Default to `--session current` when the user says "this session" / "分享当前会话" (`current` automatically strips the trailing share-trigger turn unless `--keep-last-turn` is passed).
    - When the user asks for another conversation or runs outside Orca, run `list --limit 20 --search '<keyword>' --json` (or `--source <remote-host-name>` for a paired host) and confirm the matching `sessionId` (or unique prefix).
    - Paired remote-host sessions resolve automatically when `remoteSources` is configured in `~/.orca/session-share.json` (pass `--source <host-name>` to force one).
-2. **Choose detail mode**
-   - Default: `clean` (user prompts, assistant replies, resolved questions, images, inline `::orca-visual` cards).
+2. **Choose detail mode & visual style**
+   - Default mode: `clean` (user prompts, assistant replies, resolved questions, images, inline `::orca-visual` cards).
    - Pass `--mode standard` when the user wants collapsible thinking and tool-call summaries, or `--mode full` to include diffs and full tool outputs.
    - Pass `--since-clear` if the user only wants turns after the latest context clear.
+   - Default skin: `mira` (refined editorial style). Pass `--style pixel` to default the generated page to the refined pixel-art skin; readers can also toggle Modern / Pixel live in the topbar or open any link with `?style=pixel`.
 3. **Preview first or publish directly**
    - If the user asks to inspect before uploading (or no remote publisher is configured), run `preview --session <target> --mode <mode> --json` and report the local `indexPath`, item stats, and redaction counts.
    - Otherwise run `publish --session <target> --mode <mode> --json` and report:

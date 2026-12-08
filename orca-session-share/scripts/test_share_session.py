@@ -404,6 +404,20 @@ class TestReaderAndRenderer(unittest.TestCase):
         self.assertIn("Summary", share_lines[0])
         self.assertNotIn("[[orca-visual:", share_lines[0])
         self.assertNotIn("<script>", share_lines[0])
+        self.assertIn('data-default-style="mira"', index_html)
+        self.assertIn('id="style-toggle"', index_html)
+        self.assertIn('html[data-style="pixel"]', index_html)
+        self.assertIn(".icon-pixel", index_html)
+        self.assertIn('shape-rendering="crispEdges"', index_html)
+
+        # Verify pixel default style + invalid style rejection
+        pixel_dir = self.root / "bundle_pixel"
+        renderer.render_bundle(clean_doc, pixel_dir, mode="clean", style="pixel")
+        pixel_html = (pixel_dir / "index.html").read_text(encoding="utf-8")
+        self.assertIn('data-default-style="pixel" data-style="pixel"', pixel_html)
+        self.assertNotIn("transition: all", pixel_html)
+        with self.assertRaises(ValueError):
+            renderer.render_bundle(clean_doc, self.root / "bad_style", mode="clean", style="neon")
 
         # Verify copied asset & patched visual
         self.assertTrue((out_dir / clean_doc.assets[0].rel_path).is_file())
@@ -502,7 +516,7 @@ class TestReaderAndRenderer(unittest.TestCase):
             "--config", str(cfg_file),
             "--ledger", str(ledger_file),
             "--user-data-dir", str(self.user_data),
-            "publish", "--session", self.sid, "--slug", "TestSlug_123456", "--json",
+            "publish", "--session", self.sid, "--slug", "TestSlug_123456", "--style", "pixel", "--json",
         ])
         self.assertEqual(rc, 0)
         pub_html_path = preview_dir / "TestSlug_123456" / "index.html"
@@ -510,9 +524,11 @@ class TestReaderAndRenderer(unittest.TestCase):
         pub_html = pub_html_path.read_text(encoding="utf-8")
         self.assertIn('id="mobile-turn-nav" role="group" aria-label="快速跳转用户消息">', pub_html)
         self.assertNotIn('id="mobile-turn-nav" role="group" aria-label="快速跳转用户消息" hidden>', pub_html)
+        self.assertIn('data-default-style="pixel" data-style="pixel"', pub_html)
 
         ledger_data = json.loads(ledger_file.read_text(encoding="utf-8"))
         self.assertEqual(ledger_data["shares"][0]["status"], "active")
+        self.assertEqual(ledger_data["shares"][0]["style"], "pixel")
 
         rc_upd = share_session.main([
             "--config", str(cfg_file),
@@ -618,6 +634,7 @@ class TestReaderAndRenderer(unittest.TestCase):
             source_cfg,
             session_target=self.sid,
             mode="clean",
+            style="pixel",
             redact=True,
             keep_last_turn=False,
             since_clear=False,
@@ -625,6 +642,7 @@ class TestReaderAndRenderer(unittest.TestCase):
             out_dir=out_bundle,
             scripts_dir=SCRIPTS_DIR,
         )
+        self.assertIn('data-default-style="pixel" data-style="pixel"', (out_bundle / "index.html").read_text(encoding="utf-8"))
         self.assertEqual(doc_meta["session_id"], self.sid)
         self.assertEqual(stats_dict["images"], 2)
         self.assertEqual(stats_dict["visuals"], 1)

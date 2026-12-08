@@ -29,7 +29,7 @@ from remote_source import (  # noqa: E402
     list_remote_sessions,
     resolve_remote_source,
 )
-from renderer import render_bundle  # noqa: E402
+from renderer import VALID_STYLES, render_bundle  # noqa: E402
 from sanitizer import VALID_MODES, sanitize_session, summarize_session_stats  # noqa: E402
 
 DEFAULT_CONFIG_PATH = Path.home() / ".orca" / "session-share.json"
@@ -71,6 +71,7 @@ def _export_local_bundle(
     session_target: str,
     user_data_dir: str | None,
     mode: str,
+    style: str = "mira",
     redact: bool,
     keep_last_turn: bool,
     since_clear: bool,
@@ -86,7 +87,7 @@ def _export_local_bundle(
         strip_last_turn=strip_last,
         title_override=title_override,
     )
-    render_bundle(clean_doc, out_dir, mode=mode)
+    render_bundle(clean_doc, out_dir, mode=mode, style=style)
     stats = summarize_session_stats(clean_doc)
     doc_meta = {
         "session_id": clean_doc.session_id,
@@ -103,6 +104,7 @@ def _build_sanitized_bundle(
     source: str | None,
     config: dict[str, Any],
     mode: str,
+    style: str = "mira",
     redact: bool,
     keep_last_turn: bool,
     since_clear: bool,
@@ -115,6 +117,7 @@ def _build_sanitized_bundle(
             session_target=session_target,
             user_data_dir=user_data_dir,
             mode=mode,
+            style=style,
             redact=redact,
             keep_last_turn=keep_last_turn,
             since_clear=since_clear,
@@ -132,6 +135,7 @@ def _build_sanitized_bundle(
             source_cfg,
             session_target=session_target,
             mode=mode,
+            style=style,
             redact=redact,
             keep_last_turn=keep_last_turn,
             since_clear=since_clear,
@@ -147,6 +151,7 @@ def _build_sanitized_bundle(
             session_target=session_target,
             user_data_dir=user_data_dir,
             mode=mode,
+            style=style,
             redact=redact,
             keep_last_turn=keep_last_turn,
             since_clear=since_clear,
@@ -167,6 +172,7 @@ def _build_sanitized_bundle(
                     source_cfg,
                     session_target=session_target,
                     mode=mode,
+                    style=style,
                     redact=redact,
                     keep_last_turn=keep_last_turn,
                     since_clear=since_clear,
@@ -192,6 +198,7 @@ def _build_sanitized_bundle(
                         r_cfg,
                         session_target=session_target,
                         mode=mode,
+                        style=style,
                         redact=redact,
                         keep_last_turn=keep_last_turn,
                         since_clear=since_clear,
@@ -278,6 +285,7 @@ def _cmd_list(args: argparse.Namespace) -> int:
 def _cmd_preview(args: argparse.Namespace) -> int:
     cfg = _load_config(Path(args.config))
     mode = args.mode or str(cfg.get("defaultMode") or "clean")
+    style = getattr(args, "style", None) or str(cfg.get("defaultStyle") or "mira")
     slug = generate_slug() if not args.slug else validate_slug(args.slug)
     out_dir = Path(args.out).expanduser().resolve() if args.out else (DEFAULT_PREVIEW_DIR / slug)
     if out_dir.exists():
@@ -289,6 +297,7 @@ def _cmd_preview(args: argparse.Namespace) -> int:
         source=getattr(args, "source", None),
         config=cfg,
         mode=mode,
+        style=style,
         redact=not args.no_redact,
         keep_last_turn=args.keep_last_turn,
         since_clear=args.since_clear,
@@ -304,6 +313,7 @@ def _cmd_preview(args: argparse.Namespace) -> int:
         "title": doc_meta["title"],
         "sourceHost": source_host,
         "mode": mode,
+        "style": style,
         "slug": slug,
         "previewDir": str(out_dir),
         "indexPath": str(index_path),
@@ -326,6 +336,7 @@ def _cmd_publish(args: argparse.Namespace) -> int:
     ledger_path = Path(args.ledger)
     cfg = _load_config(cfg_path)
     mode = args.mode or str(cfg.get("defaultMode") or "clean")
+    style = getattr(args, "style", None) or str(cfg.get("defaultStyle") or "mira")
     publisher_name = args.publisher or str(cfg.get("defaultPublisher") or "local-preview")
     slug = validate_slug(args.slug) if args.slug else generate_slug()
 
@@ -337,6 +348,7 @@ def _cmd_publish(args: argparse.Namespace) -> int:
             source=getattr(args, "source", None),
             config=cfg,
             mode=mode,
+            style=style,
             redact=not args.no_redact,
             keep_last_turn=args.keep_last_turn,
             since_clear=args.since_clear,
@@ -358,6 +370,7 @@ def _cmd_publish(args: argparse.Namespace) -> int:
         "title": doc_meta["title"],
         "sourceHost": source_host,
         "mode": mode,
+        "style": style,
         "publisher": publisher_name,
         "url": pub_res.get("url"),
         "status": "active",
@@ -400,6 +413,7 @@ def _cmd_update(args: argparse.Namespace) -> int:
 
     args.session = entry["sessionId"]
     args.mode = args.mode or entry.get("mode") or "clean"
+    args.style = getattr(args, "style", None) or entry.get("style")
     args.publisher = args.publisher or entry.get("publisher")
     args.title = args.title or entry.get("title")
     args.source = getattr(args, "source", None) or entry.get("sourceHost")
@@ -460,6 +474,8 @@ def _cmd_init_config(args: argparse.Namespace) -> int:
         cfg["defaultPublisher"] = args.default_publisher
     if args.default_mode:
         cfg["defaultMode"] = args.default_mode
+    if getattr(args, "default_style", None):
+        cfg["defaultStyle"] = args.default_style
     publishers = cfg.setdefault("publishers", {})
     if args.ssh_host or args.ssh_user or args.ssh_remote_dir or args.base_url:
         ssh_cfg = publishers.setdefault("ssh-static", {})
@@ -503,6 +519,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--session", default="current", help="'current' or session ID / prefix")
         sp.add_argument("--source", default=None, help="'auto', 'local', or remoteSources key/name")
         sp.add_argument("--mode", choices=VALID_MODES, default=None, help="Export detail level")
+        sp.add_argument("--style", choices=VALID_STYLES, default=None, help="Page visual skin ('mira' or 'pixel')")
         sp.add_argument("--title", default=None, help="Override page title")
         sp.add_argument("--keep-last-turn", action="store_true", help="Keep trailing user trigger turn")
         sp.add_argument("--since-clear", action="store_true", help="Only include items after last context clear")
@@ -524,6 +541,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp_upd.add_argument("slug")
     sp_upd.add_argument("--source", default=None)
     sp_upd.add_argument("--mode", choices=VALID_MODES, default=None)
+    sp_upd.add_argument("--style", choices=VALID_STYLES, default=None)
     sp_upd.add_argument("--title", default=None)
     sp_upd.add_argument("--publisher", default=None)
     sp_upd.add_argument("--keep-last-turn", action="store_true")
@@ -546,6 +564,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp_cfg = sub.add_parser("init-config", help="Create or update session-share.json")
     sp_cfg.add_argument("--default-publisher", default=None)
     sp_cfg.add_argument("--default-mode", choices=VALID_MODES, default=None)
+    sp_cfg.add_argument("--default-style", choices=VALID_STYLES, default=None)
     sp_cfg.add_argument("--ssh-host", default=None)
     sp_cfg.add_argument("--ssh-user", default=None)
     sp_cfg.add_argument("--ssh-port", type=int, default=None)
