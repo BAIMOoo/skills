@@ -1,0 +1,2658 @@
+"""Render a sanitized Orca SessionDocument into a self-contained static HTML bundle."""
+
+from __future__ import annotations
+
+import html
+import json
+import re
+import shutil
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from models import AssetRef, ChatItem, SessionDocument, VisualRef
+from sanitizer import compact_tool_input
+
+_VISUAL_TOKEN_RE = re.compile(r"^\[\[orca-visual:(vis-\d+)\]\]$")
+_FENCE_OPEN_RE = re.compile(r"^\s*(`{3,}|~{3,})([^\r\n]*)$")
+_HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
+_HR_RE = re.compile(r"^\s*(?:(\*\s*){3,}|(-\s*){3,}|(_\s*){3,})\s*$")
+_UL_RE = re.compile(r"^(\s*)[-*+]\s+(.*)$")
+_OL_RE = re.compile(r"^(\s*)(\d+)\.\s+(.*)$")
+_TASK_RE = re.compile(r"^\[( |x|X)\]\s+(.*)$")
+_ALERT_RE = re.compile(r"^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$", re.IGNORECASE)
+
+_INLINE_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"([^\"]*)\")?\)")
+_INLINE_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
+_ITEM_BADGE_RE = re.compile(r"\[\[orca-item:(\d+)\|([^\]]+)\]\]")
+_BOLD_ITALIC_RE = re.compile(r"\*\*\*([^*]+)\*\*\*|___([^_]+)___")
+_BOLD_RE = re.compile(r"\*\*([^*]+)\*\*|__([^_]+)__")
+_ITALIC_RE = re.compile(r"(?<!\*)\*([^*]+)\*(?!\*)|(?<![A-Za-z0-9_])_([^_]+)_(?![A-Za-z0-9_])")
+_STRIKE_RE = re.compile(r"~~([^~]+)~~")
+_AUTOLINK_RE = re.compile(r"(?<![\"'>=(])(https?://[^\s<>\)\]]+)")
+
+_VISUAL_SHIM = """<style id="orca-visual-theme">
+:root {
+  --background: #f8f6f2;
+  --foreground: #16181a;
+  --card: #ffffff;
+  --card-foreground: #16181a;
+  --popover: #ffffff;
+  --popover-foreground: #16181a;
+  --primary: #16181a;
+  --primary-foreground: #f8f6f2;
+  --secondary: #f0ede7;
+  --secondary-foreground: #16181a;
+  --muted: #f4f2ec;
+  --muted-foreground: #585e62;
+  --accent: #2a58c0;
+  --accent-foreground: #ffffff;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: rgba(27, 29, 30, 0.15);
+  --input: rgba(27, 29, 30, 0.18);
+  --ring: #2a58c0;
+  --radius: 0.625rem;
+  --font-sans: "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --chart-1: #2a58c0;
+  --chart-2: #1f7a53;
+  --chart-3: #ec6a52;
+  --chart-4: #7c5ce0;
+  --chart-5: #e11d48;
+  color-scheme: light;
+}
+html.dark {
+  --background: #111315;
+  --foreground: #f4f2ee;
+  --card: #181b20;
+  --card-foreground: #f4f2ee;
+  --popover: #181b20;
+  --popover-foreground: #f4f2ee;
+  --primary: #f4f2ee;
+  --primary-foreground: #111315;
+  --secondary: #1b1e22;
+  --secondary-foreground: #f4f2ee;
+  --muted: #16191d;
+  --muted-foreground: #9ca3aa;
+  --accent: #6c9bf2;
+  --accent-foreground: #111315;
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+  --border: rgba(248, 246, 242, 0.12);
+  --input: rgba(248, 246, 242, 0.16);
+  --ring: #6c9bf2;
+  --chart-1: #6c9bf2;
+  --chart-2: #4ade80;
+  --chart-3: #ec6a52;
+  --chart-4: #9d85f2;
+  --chart-5: #fb7185;
+  color-scheme: dark;
+}
+html, body {
+  background: var(--background);
+  color: var(--foreground);
+  margin: 0;
+  padding: 0;
+}
+</style>
+<script>
+(function () {
+  function applyTheme(dark) {
+    document.documentElement.classList.toggle('dark', !!dark);
+    document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+  }
+  try {
+    var hash = location.hash || '';
+    if (hash.indexOf('theme=dark') !== -1) applyTheme(true);
+    else if (hash.indexOf('theme=light') !== -1) applyTheme(false);
+    else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) applyTheme(true);
+  } catch (e) {}
+  var vid = (new URLSearchParams(location.search)).get('vid') || '';
+  function postHeight() {
+    try {
+      var h = Math.max(
+        document.documentElement ? document.documentElement.scrollHeight : 0,
+        document.body ? document.body.scrollHeight : 0
+      );
+      if (window.parent && window.parent !== window && h > 0) {
+        window.parent.postMessage({ type: 'orca-visual-size', id: vid, height: h }, '*');
+      }
+    } catch (e) {}
+  }
+  window.addEventListener('message', function (ev) {
+    if (ev && ev.data && ev.data.type === 'orca-visual-theme') {
+      applyTheme(ev.data.colorScheme === 'dark');
+      setTimeout(postHeight, 30);
+    }
+  });
+  window.addEventListener('load', function () {
+    postHeight();
+    setTimeout(postHeight, 120);
+    setTimeout(postHeight, 500);
+    if (typeof ResizeObserver !== 'undefined' && document.body) {
+      new ResizeObserver(postHeight).observe(document.body);
+    }
+  });
+})();
+</script>"""
+
+
+def _esc(val: str) -> str:
+    return html.escape(val, quote=True)
+
+
+def _is_safe_href(url: str) -> bool:
+    u = url.strip()
+    if not u:
+        return False
+    low = u.lower()
+    if low.startswith(("javascript:", "vbscript:", "data:text/html")):
+        return False
+    return low.startswith(("https://", "http://", "mailto:", "#", "./", "/"))
+
+
+def _is_safe_img_src(url: str) -> bool:
+    u = url.strip()
+    low = u.lower()
+    if low.startswith(("javascript:", "vbscript:")):
+        return False
+    return low.startswith(("./assets/", "assets/", "https://", "http://", "data:image/"))
+
+
+_COPY_ICON_SVG = (
+    '<svg class="icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" '
+    'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>'
+    '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>'
+    '</svg>'
+)
+
+_ORCA_MARK_SVG = (
+    '<svg class="orca-mark" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">'
+    '<circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.8"/>'
+    '<path d="M8.5 14.2c1.2 1.8 4.9 1.9 6.8-.3 1.4-1.6 1.2-4.6-.8-6-1.9-1.3-4.9-.8-6.1 1.1-.8 1.3-.7 3.7.1 5.2Z" '
+    'fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.6"/>'
+    '<circle cx="14.2" cy="10.2" r="1.1" fill="currentColor"/>'
+    '</svg>'
+)
+
+
+def _format_inline(text: str) -> str:
+    """Format inline markdown safely by shielding code spans first."""
+    placeholders: list[str] = []
+
+    def _stash(html_snippet: str) -> str:
+        idx = len(placeholders)
+        placeholders.append(html_snippet)
+        return f"\x00PH{idx}\x00"
+
+    # Extract inline code spans (`...` or ``...``)
+    out_parts: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if text[i] == "`":
+            tick_len = 1
+            while i + tick_len < n and text[i + tick_len] == "`":
+                tick_len += 1
+            closer = "`" * tick_len
+            end = text.find(closer, i + tick_len)
+            if end != -1:
+                code_body = text[i + tick_len : end]
+                if len(code_body) >= 2 and code_body.startswith(" ") and code_body.endswith(" ") and code_body.strip():
+                    code_body = code_body[1:-1]
+                out_parts.append(_stash(f"<code>{_esc(code_body)}</code>"))
+                i = end + tick_len
+                continue
+        out_parts.append(text[i])
+        i += 1
+
+    work = "".join(out_parts)
+
+    # Stash inline images
+    def _img_sub(m: re.Match[str]) -> str:
+        alt = m.group(1) or ""
+        src = m.group(2) or ""
+        if not _is_safe_img_src(src):
+            return _esc(m.group(0))
+        return _stash(
+            f'<img class="inline-img chat-img" src="{_esc(src)}" alt="{_esc(alt)}" loading="lazy" />'
+        )
+
+    work = _INLINE_IMAGE_RE.sub(_img_sub, work)
+
+    # Stash inline links
+    def _link_sub(m: re.Match[str]) -> str:
+        label = m.group(1)
+        href = m.group(2)
+        if not _is_safe_href(href):
+            return _esc(label)
+        return _stash(
+            f'<a href="{_esc(href)}" target="_blank" rel="noopener noreferrer">{_esc(label)}</a>'
+        )
+
+    work = _INLINE_LINK_RE.sub(_link_sub, work)
+
+    # Stash Orca item badges
+    def _item_sub(m: re.Match[str]) -> str:
+        num = m.group(1)
+        label = m.group(2)
+        return _stash(
+            f'<span class="orca-item-pill" title="Orca Item #{_esc(num)}">#{_esc(num)} · {_esc(label)}</span>'
+        )
+
+    work = _ITEM_BADGE_RE.sub(_item_sub, work)
+
+    # Escape remaining HTML
+    work = _esc(work)
+
+    # Autolink bare URLs
+    work = _AUTOLINK_RE.sub(
+        lambda m: f'<a href="{m.group(1)}" target="_blank" rel="noopener noreferrer">{m.group(1)}</a>',
+        work,
+    )
+
+    # Emphasis
+    work = _BOLD_ITALIC_RE.sub(lambda m: f"<strong><em>{m.group(1) or m.group(2)}</em></strong>", work)
+    work = _BOLD_RE.sub(lambda m: f"<strong>{m.group(1) or m.group(2)}</strong>", work)
+    work = _ITALIC_RE.sub(lambda m: f"<em>{m.group(1) or m.group(2)}</em>", work)
+    work = _STRIKE_RE.sub(lambda m: f"<del>{m.group(1)}</del>", work)
+
+    # Restore placeholders
+    for idx, snippet in enumerate(placeholders):
+        work = work.replace(f"\x00PH{idx}\x00", snippet)
+    return work
+
+
+def _split_table_row(line: str) -> list[str]:
+    s = line.strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|"):
+        s = s[:-1]
+    cells: list[str] = []
+    buf: list[str] = []
+    escaped = False
+    for ch in s:
+        if escaped:
+            buf.append(ch)
+            escaped = False
+        elif ch == "\\":
+            escaped = True
+        elif ch == "|":
+            cells.append("".join(buf).strip())
+            buf = []
+        else:
+            buf.append(ch)
+    cells.append("".join(buf).strip())
+    return cells
+
+
+def _parse_table_alignments(sep_line: str) -> list[str] | None:
+    cells = _split_table_row(sep_line)
+    if not cells:
+        return None
+    aligns: list[str] = []
+    for c in cells:
+        cs = c.strip()
+        if not re.match(r"^:?-{3,}:?$", cs):
+            return None
+        if cs.startswith(":") and cs.endswith(":"):
+            aligns.append("center")
+        elif cs.endswith(":"):
+            aligns.append("right")
+        else:
+            aligns.append("left")
+    return aligns
+
+
+def _render_visual_card(vis: VisualRef) -> str:
+    title = vis.title or vis.original_file
+    src = f"./{vis.rel_path}?vid={_esc(vis.visual_id)}"
+    return (
+        f'<div class="visual-card">'
+        f'<div class="visual-head">'
+        f'<span class="visual-title">{_esc(title)}</span>'
+        f'<a class="visual-open" href="./{_esc(vis.rel_path)}" target="_blank" rel="noopener noreferrer">新标签页打开 ↗</a>'
+        f"</div>"
+        f'<iframe class="visual-frame" data-visual-id="{_esc(vis.visual_id)}" src="{src}" '
+        f'sandbox="allow-scripts" loading="lazy" title="{_esc(title)}"></iframe>'
+        f"</div>"
+    )
+
+
+def markdown_to_html(text: str, visuals_by_id: dict[str, VisualRef] | None = None) -> str:
+    """Convert Markdown text (with fenced blocks, tables, lists, alerts, visuals) into safe HTML."""
+    if not text or not text.strip():
+        return ""
+    visuals_by_id = visuals_by_id or {}
+    lines = text.splitlines()
+    n = len(lines)
+    i = 0
+    blocks: list[str] = []
+
+    def _collect_list(start_idx: int) -> tuple[str, int]:
+        first = lines[start_idx]
+        m_ul = _UL_RE.match(first)
+        m_ol = _OL_RE.match(first)
+        is_ol = m_ol is not None and m_ul is None
+        base_indent = len((m_ol if is_ol else m_ul).group(1))  # type: ignore[union-attr]
+        tag = "ol" if is_ol else "ul"
+        items_html: list[str] = []
+        idx = start_idx
+
+        while idx < n:
+            cur = lines[idx]
+            if not cur.strip():
+                if idx + 1 < n and ((_OL_RE.match(lines[idx + 1]) if is_ol else _UL_RE.match(lines[idx + 1]))):
+                    idx += 1
+                    continue
+                break
+            cur_ul = _UL_RE.match(cur)
+            cur_ol = _OL_RE.match(cur)
+            matched = cur_ol if is_ol else cur_ul
+            if not matched:
+                # Could be indented continuation or nested list
+                leading = len(cur) - len(cur.lstrip(" "))
+                if leading > base_indent and (cur_ul or cur_ol):
+                    nested_html, idx = _collect_list(idx)
+                    if items_html:
+                        items_html[-1] = items_html[-1][:-5] + nested_html + "</li>"
+                    continue
+                break
+            indent = len(matched.group(1))
+            if indent < base_indent:
+                break
+            if indent > base_indent:
+                nested_html, idx = _collect_list(idx)
+                if items_html:
+                    items_html[-1] = items_html[-1][:-5] + nested_html + "</li>"
+                continue
+
+            body_text = matched.group(3) if is_ol else matched.group(2)
+            idx += 1
+            # Gather multi-line continuation lines
+            cont_lines: list[str] = [body_text]
+            while idx < n:
+                nxt = lines[idx]
+                if not nxt.strip():
+                    break
+                if _UL_RE.match(nxt) or _OL_RE.match(nxt) or _FENCE_OPEN_RE.match(nxt) or _HEADING_RE.match(nxt):
+                    break
+                if nxt.startswith(("  ", "\t")):
+                    cont_lines.append(nxt.strip())
+                    idx += 1
+                else:
+                    break
+            joined = " ".join(cont_lines).strip()
+            task_m = _TASK_RE.match(joined)
+            if task_m and not is_ol:
+                checked = " checked" if task_m.group(1).lower() == "x" else ""
+                items_html.append(
+                    f'<li class="task-item"><input type="checkbox" disabled{checked} /> '
+                    f'<span>{_format_inline(task_m.group(2))}</span></li>'
+                )
+            else:
+                items_html.append(f"<li>{_format_inline(joined)}</li>")
+
+        return f"<{tag}>{''.join(items_html)}</{tag}>", idx
+
+    while i < n:
+        line = lines[i]
+        stripped = line.strip()
+
+        if not stripped:
+            i += 1
+            continue
+
+        # Inline Orca visual token
+        vm = _VISUAL_TOKEN_RE.match(stripped)
+        if vm:
+            vis = visuals_by_id.get(vm.group(1))
+            if vis is not None:
+                blocks.append(_render_visual_card(vis))
+                i += 1
+                continue
+
+        # Fenced code block
+        fm = _FENCE_OPEN_RE.match(line)
+        if fm:
+            marker = fm.group(1)
+            fchar, flen = marker[0], len(marker)
+            lang = fm.group(2).strip().split()[0] if fm.group(2).strip() else ""
+            i += 1
+            code_lines: list[str] = []
+            while i < n:
+                cline = lines[i]
+                cstrip = cline.strip()
+                if cstrip.startswith(fchar * flen) and set(cstrip) == {fchar}:
+                    i += 1
+                    break
+                code_lines.append(cline)
+                i += 1
+            code_txt = "\n".join(code_lines)
+            lang_label = _esc(lang or "text")
+            lang_cls = _esc(re.sub(r"[^A-Za-z0-9_-]", "", lang.lower()) or "text")
+            blocks.append(
+                f'<div class="code-block">'
+                f'<div class="code-head"><span class="code-lang">{lang_label}</span>'
+                f'<button type="button" class="copy-btn" data-copy aria-label="复制代码">{_COPY_ICON_SVG}<span>复制</span></button></div>'
+                f'<pre><code class="language-{lang_cls}">{_esc(code_txt)}</code></pre>'
+                f"</div>"
+            )
+            continue
+
+        # Horizontal rule
+        if _HR_RE.match(line):
+            blocks.append("<hr />")
+            i += 1
+            continue
+
+        # Heading
+        hm = _HEADING_RE.match(line)
+        if hm:
+            level = min(6, len(hm.group(1)))
+            blocks.append(f"<h{level}>{_format_inline(hm.group(2).strip())}</h{level}>")
+            i += 1
+            continue
+
+        # Blockquote / Alert
+        if stripped.startswith(">"):
+            q_lines: list[str] = []
+            while i < n and lines[i].strip().startswith(">"):
+                q_line = lines[i].lstrip()
+                if q_line.startswith("> "):
+                    q_lines.append(q_line[2:])
+                elif q_line.startswith(">"):
+                    q_lines.append(q_line[1:])
+                i += 1
+            alert_m = _ALERT_RE.match(q_lines[0].strip()) if q_lines else None
+            if alert_m:
+                kind = alert_m.group(1).lower()
+                title_case = kind.capitalize()
+                inner_html = markdown_to_html("\n".join(q_lines[1:]), visuals_by_id)
+                blocks.append(
+                    f'<div class="md-alert md-alert-{kind}">'
+                    f'<div class="md-alert-title">{title_case}</div>'
+                    f'<div class="md-alert-body">{inner_html}</div></div>'
+                )
+            else:
+                inner_html = markdown_to_html("\n".join(q_lines), visuals_by_id)
+                blocks.append(f"<blockquote>{inner_html}</blockquote>")
+            continue
+
+        # Markdown table
+        if "|" in line and i + 1 < n:
+            aligns = _parse_table_alignments(lines[i + 1])
+            if aligns is not None:
+                headers = _split_table_row(line)
+                i += 2
+                body_rows: list[list[str]] = []
+                while i < n and lines[i].strip() and "|" in lines[i]:
+                    if _FENCE_OPEN_RE.match(lines[i]):
+                        break
+                    body_rows.append(_split_table_row(lines[i]))
+                    i += 1
+                ths = "".join(
+                    f'<th style="text-align:{aligns[idx] if idx < len(aligns) else "left"}">'
+                    f"{_format_inline(h)}</th>"
+                    for idx, h in enumerate(headers)
+                )
+                trs: list[str] = []
+                for row in body_rows:
+                    tds = "".join(
+                        f'<td style="text-align:{aligns[idx] if idx < len(aligns) else "left"}">'
+                        f"{_format_inline(row[idx] if idx < len(row) else '')}</td>"
+                        for idx in range(max(len(headers), len(row)))
+                    )
+                    trs.append(f"<tr>{tds}</tr>")
+                blocks.append(
+                    f'<div class="table-wrap"><table><thead><tr>{ths}</tr></thead>'
+                    f"<tbody>{''.join(trs)}</tbody></table></div>"
+                )
+                continue
+
+        # Lists
+        if _UL_RE.match(line) or _OL_RE.match(line):
+            list_html, i = _collect_list(i)
+            blocks.append(list_html)
+            continue
+
+        # Paragraph
+        p_lines: list[str] = [line]
+        i += 1
+        while i < n:
+            nxt = lines[i]
+            nst = nxt.strip()
+            if not nst:
+                break
+            if (
+                _FENCE_OPEN_RE.match(nxt)
+                or _HEADING_RE.match(nxt)
+                or _HR_RE.match(nxt)
+                or nst.startswith(">")
+                or _UL_RE.match(nxt)
+                or _OL_RE.match(nxt)
+                or _VISUAL_TOKEN_RE.match(nst)
+            ):
+                break
+            if "|" in nxt and i + 1 < n and _parse_table_alignments(lines[i + 1]) is not None:
+                break
+            p_lines.append(nxt)
+            i += 1
+
+        joined_p = "<br />\n".join(_format_inline(pl) for pl in p_lines)
+        blocks.append(f"<p>{joined_p}</p>")
+
+    return "\n".join(blocks)
+
+
+def _format_ts(ms: int) -> str:
+    if not ms:
+        return ""
+    try:
+        dt = datetime.fromtimestamp(ms / 1000.0, tz=timezone.utc).astimezone()
+        return dt.strftime("%Y-%m-%d %H:%M")
+    except Exception:
+        return ""
+
+
+def _inject_visual_shim(raw_html: str) -> str:
+    if "</head>" in raw_html:
+        return raw_html.replace("</head>", _VISUAL_SHIM + "\n</head>", 1)
+    if "<head>" in raw_html:
+        return raw_html.replace("<head>", "<head>\n" + _VISUAL_SHIM, 1)
+    return _VISUAL_SHIM + "\n" + raw_html
+
+
+def _render_image_gallery(images: list[AssetRef]) -> str:
+    if not images:
+        return ""
+    cols = "one" if len(images) == 1 else ("two" if len(images) == 2 else "many")
+    tiles = []
+    for img in images:
+        alt = img.alt or Path(img.rel_path).name
+        tiles.append(
+            f'<button type="button" class="img-tile" data-lightbox-src="./{_esc(img.rel_path)}" '
+            f'data-lightbox-alt="{_esc(alt)}">'
+            f'<img class="chat-img" src="./{_esc(img.rel_path)}" alt="{_esc(alt)}" loading="lazy" />'
+            f"</button>"
+        )
+    return f'<div class="img-grid {cols}">{"".join(tiles)}</div>'
+
+
+def _render_question_card(item: ChatItem) -> str:
+    meta = item.meta or {}
+    questions = meta.get("questions") or []
+    resolution = meta.get("resolution") or {}
+    if not questions and meta.get("question"):
+        questions = [{"id": "q1", "question": meta.get("question"), "options": []}]
+
+    answers_map: dict[str, list[str]] = {}
+    for ans in resolution.get("answers") or []:
+        if isinstance(ans, dict):
+            answers_map[str(ans.get("questionId") or "")] = [str(x) for x in (ans.get("optionIds") or [])]
+
+    parts: list[str] = []
+    for q in questions:
+        if not isinstance(q, dict):
+            continue
+        qid = str(q.get("id") or "q1")
+        qtext = str(q.get("question") or q.get("header") or "")
+        opts = {str(o.get("id")): str(o.get("label") or "") for o in (q.get("options") or []) if isinstance(o, dict)}
+        chosen_ids = answers_map.get(qid, [])
+        if not chosen_ids and resolution.get("selectedOptionId"):
+            chosen_ids = [str(resolution["selectedOptionId"])]
+        chosen_labels = [opts.get(cid, cid) for cid in chosen_ids if cid]
+        ans_html = (
+            "".join(f'<span class="q-answer-pill">{_esc(lbl)}</span>' for lbl in chosen_labels)
+            if chosen_labels
+            else '<span class="q-pending">待确认</span>'
+        )
+        parts.append(
+            f'<div class="q-row"><div class="q-title">{_esc(qtext)}</div>'
+            f'<div class="q-ans">已选：{ans_html}</div></div>'
+        )
+    if not parts:
+        return ""
+    return f'<div class="question-card"><div class="q-badge">交互确认</div>{"".join(parts)}</div>'
+
+
+def _render_activity_group(items: list[ChatItem]) -> str:
+    if not items:
+        return ""
+    rows: list[str] = []
+    for it in items:
+        if it.kind == "message" and it.role == "reasoning":
+            preview = " ".join(it.text.strip().splitlines())[:90]
+            rows.append(
+                f'<details class="activity-item">'
+                f'<summary><span class="act-tag">思考</span>'
+                f'<span class="act-summary">{_esc(preview or "推理过程")}</span></summary>'
+                f'<div class="act-body md-prose">{markdown_to_html(it.text)}</div>'
+                f"</details>"
+            )
+        elif it.kind == "tool-call":
+            name = str(it.meta.get("name") or "tool")
+            inp = compact_tool_input(it.meta.get("input"))
+            code = it.meta.get("exitCode")
+            exit_badge = f'<span class="act-exit">exit {code}</span>' if code is not None else ""
+            out_block = f'<pre class="act-pre">{_esc(it.text)}</pre>' if it.text.strip() else ""
+            inp_block = (
+                f'<pre class="act-pre act-in">{_esc(json.dumps(it.meta.get("input"), ensure_ascii=False, indent=2))}</pre>'
+                if it.meta.get("input") is not None
+                else ""
+            )
+            rows.append(
+                f'<details class="activity-item">'
+                f'<summary><span class="act-tag tool">{_esc(name)}</span>'
+                f'<span class="act-summary">{_esc(inp)}</span>{exit_badge}</summary>'
+                f'<div class="act-body">{inp_block}{out_block}</div>'
+                f"</details>"
+            )
+        elif it.kind == "diff":
+            path = str(it.meta.get("path") or "diff")
+            rows.append(
+                f'<details class="activity-item">'
+                f'<summary><span class="act-tag diff">变更</span>'
+                f'<span class="act-summary">{_esc(path)}</span></summary>'
+                f'<div class="act-body"><pre class="act-pre">{_esc(it.text)}</pre></div>'
+                f"</details>"
+            )
+        elif it.kind in ("bot-item-note", "agent-handoff"):
+            rows.append(
+                f'<details class="activity-item">'
+                f'<summary><span class="act-tag">{_esc(it.kind)}</span>'
+                f'<span class="act-summary">{_esc(json.dumps(it.meta, ensure_ascii=False)[:100])}</span></summary>'
+                f'<div class="act-body"><pre class="act-pre">{_esc(json.dumps(it.meta, ensure_ascii=False, indent=2))}</pre></div>'
+                f"</details>"
+            )
+    return f'<div class="activity-group">{"".join(rows)}</div>'
+
+
+_FENCE_BLOCK_PLAIN_RE = re.compile(r"(^|\n)\s*(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n\s*\2[ \t]*(?=\n|$)|$)")
+_TABLE_SEP_LINE_RE = re.compile(r"^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$")
+_INLINE_VISUAL_ANY_RE = re.compile(r"\[\[orca-visual:(vis-\d+)\]\]")
+
+
+def _strip_markdown_plain(md_text: str) -> str:
+    """Reduce Markdown text into clean plain text suitable for minimap excerpts and titles."""
+    if not md_text or not md_text.strip():
+        return ""
+
+    text = md_text.replace("\r\n", "\n").replace("\r", "\n")
+    text = _FENCE_BLOCK_PLAIN_RE.sub(lambda m: f"{m.group(1)}[代码] ", text)
+    text = _INLINE_VISUAL_ANY_RE.sub("", text)
+    text = _ITEM_BADGE_RE.sub(lambda m: m.group(2), text)
+    text = _INLINE_IMAGE_RE.sub(" [图片] ", text)
+    text = _INLINE_LINK_RE.sub(lambda m: m.group(1), text)
+
+    cleaned_lines: list[str] = []
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if _HR_RE.match(line) or _TABLE_SEP_LINE_RE.match(line):
+            continue
+        line = re.sub(r"^#{1,6}\s+", "", line)
+        while line.startswith(">"):
+            line = line[1:].lstrip()
+        if _ALERT_RE.match(line):
+            continue
+        line = re.sub(r"^[-*+]\s+", "", line)
+        line = re.sub(r"^\d+\.\s+", "", line)
+        line = _TASK_RE.sub(lambda m: m.group(2), line)
+        if "|" in line:
+            line = " ".join(part.strip() for part in line.split("|") if part.strip())
+        line = _BOLD_ITALIC_RE.sub(lambda m: m.group(1) or m.group(2), line)
+        line = _BOLD_RE.sub(lambda m: m.group(1) or m.group(2), line)
+        line = _ITALIC_RE.sub(lambda m: m.group(1) or m.group(2), line)
+        line = _STRIKE_RE.sub(lambda m: m.group(1), line)
+        line = re.sub(r"`+([^`]*)`+", r"\1", line)
+        if line:
+            cleaned_lines.append(line)
+
+    return re.sub(r"\s+", " ", " ".join(cleaned_lines)).strip()
+
+
+def _extract_turn_signals(md_text: str) -> tuple[int, int, bool]:
+    """Count non-fenced visual tokens, inline markdown images, and fenced code blocks."""
+    if not md_text or not md_text.strip():
+        return (0, 0, False)
+    vis_count = 0
+    inline_imgs = 0
+    has_code = False
+    in_fence = False
+    fchar = ""
+    flen = 0
+    for line in md_text.splitlines():
+        if not in_fence:
+            fm = _FENCE_OPEN_RE.match(line)
+            if fm:
+                marker = fm.group(1)
+                fchar, flen = marker[0], len(marker)
+                in_fence = True
+                has_code = True
+                continue
+        else:
+            cstrip = line.strip()
+            if cstrip.startswith(fchar * flen) and set(cstrip) == {fchar}:
+                in_fence = False
+            continue
+        stripped = line.strip()
+        if _VISUAL_TOKEN_RE.match(stripped):
+            vis_count += 1
+        inline_imgs += len(_INLINE_IMAGE_RE.findall(line))
+    return (vis_count, inline_imgs, has_code)
+
+
+def _clip_text(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return text[: limit - 1].rstrip() + "…"
+
+
+def render_bundle(doc: SessionDocument, out_dir: str | Path, *, mode: str = "clean") -> Path:
+    """Write index.html and copied assets/visuals into out_dir."""
+    dest = Path(out_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+
+    # Copy image assets
+    for asset in doc.assets:
+        target = dest / asset.rel_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(asset.source_path, target)
+
+    # Copy and patch visual HTML files
+    visuals_by_id = {v.visual_id: v for v in doc.visuals}
+    for vis in doc.visuals:
+        target = dest / vis.rel_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        raw = Path(vis.source_path).read_text(encoding="utf-8", errors="replace")
+        target.write_text(_inject_visual_shim(raw), encoding="utf-8")
+
+    # Build timeline HTML + structured minimap/TOC entries
+    stream_parts: list[str] = []
+    toc_records: list[dict[str, Any]] = []
+    activity_buf: list[ChatItem] = []
+    user_turn_idx = 0
+
+    def _flush_activity() -> None:
+        if activity_buf:
+            stream_parts.append(_render_activity_group(activity_buf))
+            activity_buf.clear()
+
+    for it in doc.items:
+        if it.kind == "context-clear":
+            _flush_activity()
+            stream_parts.append('<div class="context-divider"><span>上下文已清空</span></div>')
+            continue
+
+        if it.kind == "message" and it.role == "user":
+            _flush_activity()
+            if user_turn_idx > 0:
+                stream_parts.append('<hr class="exchange-sep" />')
+            user_turn_idx += 1
+            anchor = f"turn-{user_turn_idx}"
+            ts_str = _format_ts(it.observed_at)
+            title_plain = _strip_markdown_plain(it.text)
+            if not title_plain and it.images:
+                title_plain = f"[图片附件 × {len(it.images)}]"
+            turn_title = _clip_text(title_plain or f"Turn {user_turn_idx}", 96)
+            toc_records.append(
+                {
+                    "id": anchor,
+                    "index": user_turn_idx,
+                    "title": turn_title,
+                    "excerpt_parts": [],
+                    "ts": ts_str,
+                    "img_count": len(it.images),
+                    "vis_count": 0,
+                    "has_code": False,
+                }
+            )
+            body_html = markdown_to_html(it.text, visuals_by_id) if it.text.strip() else ""
+            gallery_html = _render_image_gallery(it.images)
+            ts_outside = f'<div class="msg-user-time">{_esc(ts_str)}</div>' if ts_str else ""
+            prose_block = f'<div class="md-prose user-prose">{body_html}</div>' if body_html else ""
+            stream_parts.append(
+                f'<section class="msg-user-wrap" id="{anchor}">'
+                f'<div class="msg-user-card">'
+                f"{prose_block}"
+                f"{gallery_html}"
+                f"</div>"
+                f"{ts_outside}"
+                f"</section>"
+            )
+            continue
+
+        if it.kind == "message" and it.role == "assistant":
+            _flush_activity()
+            if toc_records:
+                rec = toc_records[-1]
+                plain_reply = _strip_markdown_plain(it.text)
+                if plain_reply:
+                    rec["excerpt_parts"].append(plain_reply)
+                vis_cnt, inline_img_cnt, has_code = _extract_turn_signals(it.text)
+                rec["vis_count"] += vis_cnt
+                rec["img_count"] += len(it.images) + inline_img_cnt
+                rec["has_code"] = rec["has_code"] or has_code
+                if not rec["ts"]:
+                    rec["ts"] = _format_ts(it.observed_at)
+
+            body_html = markdown_to_html(it.text, visuals_by_id) if it.text.strip() else ""
+            gallery_html = _render_image_gallery(it.images)
+            ts_str = _format_ts(it.observed_at)
+            ts_span = f'<span class="turn-time">· {_esc(ts_str)}</span>' if ts_str else ""
+            asst_head = (
+                f'<div class="msg-asst-meta">'
+                f"{_ORCA_MARK_SVG}"
+                f'<span class="asst-name">Orca</span>'
+                f'<span class="asst-provider">{_esc(doc.provider)}</span>'
+                f"{ts_span}"
+                f"</div>"
+            )
+            stream_parts.append(
+                f'<article class="msg-assistant">{asst_head}'
+                f'<div class="md-prose">{body_html}</div>{gallery_html}</article>'
+            )
+            continue
+
+        if it.kind == "question":
+            _flush_activity()
+            q_html = _render_question_card(it)
+            if q_html:
+                stream_parts.append(q_html)
+            continue
+
+        activity_buf.append(it)
+
+    _flush_activity()
+
+    if not stream_parts:
+        stream_parts.append('<div class="empty-state">该会话在当前导出模式下没有可展示的消息内容。</div>')
+
+    minimap_ticks: list[str] = []
+    toc_items_list: list[str] = []
+    for idx, rec in enumerate(toc_records):
+        aid = rec["id"]
+        t_idx = rec["index"]
+        title_txt = rec["title"]
+        ts = rec["ts"]
+        img_cnt = int(rec["img_count"])
+        vis_cnt = int(rec["vis_count"])
+        has_code = bool(rec["has_code"])
+
+        joined_excerpt = " ".join(rec["excerpt_parts"]).strip()
+        if not joined_excerpt:
+            if vis_cnt > 0:
+                joined_excerpt = "包含交互可视化组件"
+            elif img_cnt > 0:
+                joined_excerpt = f"包含 {img_cnt} 张图片"
+            else:
+                joined_excerpt = "暂无文字回复"
+        excerpt_txt = _clip_text(joined_excerpt, 200)
+
+        if vis_cnt > 0:
+            footer_kind = "visual"
+            footer_text = f"交互可视化 · {ts}" if ts else f"交互可视化 · 第 {t_idx} 轮"
+        elif img_cnt > 0:
+            footer_kind = "image"
+            footer_text = f"{img_cnt} 张图片 · {ts}" if ts else f"{img_cnt} 张图片 · 第 {t_idx} 轮"
+        elif has_code:
+            footer_kind = "code"
+            footer_text = f"含代码 · {ts}" if ts else f"含代码 · 第 {t_idx} 轮"
+        else:
+            footer_kind = "turn"
+            footer_text = f"第 {t_idx} 轮 · {ts}" if ts else f"第 {t_idx} 轮"
+
+        dist = min(3, idx)
+        minimap_ticks.append(
+            f'<button type="button" class="minimap-tick" '
+            f'data-target="{_esc(aid)}" data-idx="{idx}" data-dist="{dist}" '
+            f'data-title="{_esc(title_txt)}" data-excerpt="{_esc(excerpt_txt)}" '
+            f'data-footer="{_esc(footer_text)}" data-footer-kind="{_esc(footer_kind)}" '
+            f'aria-label="第 {t_idx} 轮：{_esc(title_txt)}">'
+            f'<span class="tick-bar" aria-hidden="true"></span>'
+            f"</button>"
+        )
+        toc_items_list.append(
+            f'<a class="toc-item" href="#{_esc(aid)}">'
+            f'<div class="toc-item-top">'
+            f'<span class="toc-num">{t_idx}</span>'
+            f'<span class="toc-text">{_esc(title_txt)}</span>'
+            f"</div>"
+            f'<div class="toc-excerpt">{_esc(excerpt_txt)}</div>'
+            f'<div class="toc-meta">{_esc(footer_text)}</div>'
+            f"</a>"
+        )
+
+    minimap_ticks_html = "".join(minimap_ticks)
+    minimap_hidden_attr = "" if toc_records else " hidden"
+    mobile_nav_hidden_attr = "" if len(toc_records) >= 2 else " hidden"
+    toc_html = "".join(toc_items_list) or '<div class="toc-empty">暂无提问目录</div>'
+
+    provider_label = doc.provider.capitalize() if doc.provider else "Orca"
+    mode_label = {"clean": "纯净对话", "standard": "含思考与工具摘要", "full": "完整详情"}.get(mode, mode)
+    updated_str = _format_ts(doc.updated_at or doc.created_at)
+
+    tail_parts = [f"{user_turn_idx} 轮对话"]
+    if mode != "clean":
+        tail_parts.append(mode_label)
+    if updated_str:
+        tail_parts.append(updated_str)
+    doc_meta_tail = " · ".join(tail_parts)
+
+    page_html = _HTML_TEMPLATE.format(
+        title=_esc(doc.title),
+        provider=_esc(provider_label),
+        mode_badge=_esc(mode_label),
+        doc_meta_tail=_esc(doc_meta_tail),
+        turn_count=user_turn_idx,
+        updated_at=_esc(updated_str),
+        toc_items=toc_html,
+        minimap_ticks=minimap_ticks_html,
+        minimap_hidden_attr=minimap_hidden_attr,
+        mobile_nav_hidden_attr=mobile_nav_hidden_attr,
+        stream_html="\n".join(stream_parts),
+    )
+    (dest / "index.html").write_text(page_html, encoding="utf-8")
+    return dest
+
+
+_HTML_TEMPLATE = """<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex, nofollow, noarchive" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Ccircle cx='12' cy='12' r='10' fill='%232a58c0'/%3E%3Cpath d='M8.5 14.2c1.2 1.8 4.9 1.9 6.8-.3 1.4-1.6 1.2-4.6-.8-6-1.9-1.3-4.9-.8-6.1 1.1-.8 1.3-.7 3.7.1 5.2Z' fill='%23ffffff' fill-opacity='0.22' stroke='%23ffffff' stroke-width='1.7'/%3E%3Ccircle cx='14.2' cy='10.2' r='1.3' fill='%23ffffff'/%3E%3C/svg%3E" />
+<title>{title} | Orca</title>
+<script>
+(function () {{
+  try {{
+    var saved = localStorage.getItem('orca-share-theme');
+    var dark = saved ? saved === 'dark' : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.classList.toggle('dark', dark);
+    document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+  }} catch (e) {{}}
+}})();
+</script>
+<style>
+:root {{
+  --bg: #f8f6f2;
+  --dot-color: rgba(27, 29, 30, 0.11);
+  --fg: #16181a;
+  --surface: #f0ede7;
+  --surface-subtle: #f4f2ec;
+  --card: #ffffff;
+  --muted-fg: #585e62;
+  --border: rgba(27, 29, 30, 0.15);
+  --border-strong: rgba(27, 29, 30, 0.28);
+  --accent: #2a58c0;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(42, 88, 192, 0.10);
+  --coral: #ec6a52;
+  --violet: #7c5ce0;
+  --user-bubble-bg: #e9effb;
+  --user-bubble-border: rgba(42, 88, 192, 0.16);
+  --code-head: #f0ede7;
+  --inline-code-bg: rgba(22, 24, 26, 0.06);
+  --shadow-card: 0 1px 2px rgba(27, 29, 30, 0.05), 0 4px 12px -4px rgba(27, 29, 30, 0.05);
+  --shadow-popover: 0 0 12px -1px rgba(30, 29, 26, 0.10), 0 12px 28px -10px rgba(30, 29, 26, 0.22);
+  --shadow-mira-offset: 2px 2px 0 #2a58c0;
+  --tick-d1: rgba(22, 24, 26, 0.42);
+  --tick-d2: rgba(22, 24, 26, 0.25);
+  --tick-d3: rgba(22, 24, 26, 0.15);
+  --font-sans: "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-heading: 1.1875rem;
+  --text-body: 0.96875rem;
+  --text-sm: 0.8125rem;
+  --hl-kw: #6d28d9;
+  --hl-str: #047857;
+  --hl-num: #b45309;
+  --hl-com: #585e62;
+}}
+html.dark {{
+  --bg: #111315;
+  --dot-color: rgba(248, 246, 242, 0.08);
+  --fg: #f4f2ee;
+  --surface: #1b1e22;
+  --surface-subtle: #16191d;
+  --card: #181b20;
+  --muted-fg: #9ca3aa;
+  --border: rgba(248, 246, 242, 0.12);
+  --border-strong: rgba(248, 246, 242, 0.24);
+  --accent: #6c9bf2;
+  --accent-fg: #0e131a;
+  --accent-soft: rgba(108, 155, 242, 0.14);
+  --user-bubble-bg: #1b2538;
+  --user-bubble-border: rgba(108, 155, 242, 0.22);
+  --code-head: #1f2329;
+  --inline-code-bg: rgba(248, 246, 242, 0.09);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.24), 0 6px 16px -4px rgba(0, 0, 0, 0.28);
+  --shadow-popover: 0 0 16px -1px rgba(0, 0, 0, 0.42), 0 14px 32px -10px rgba(0, 0, 0, 0.56);
+  --shadow-mira-offset: 2px 2px 0 #6c9bf2;
+  --tick-d1: rgba(244, 242, 238, 0.48);
+  --tick-d2: rgba(244, 242, 238, 0.28);
+  --tick-d3: rgba(244, 242, 238, 0.16);
+  --hl-kw: #c084fc;
+  --hl-str: #34d399;
+  --hl-num: #fbbf24;
+  --hl-com: #9ca3aa;
+}}
+*, *::before, *::after {{ box-sizing: border-box; }}
+html {{ scroll-behavior: smooth; }}
+body {{
+  margin: 0;
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--dot-color) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: 1.72;
+  -webkit-font-smoothing: antialiased;
+}}
+:focus-visible {{
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}}
+
+/* Borderless-to-frosted top bar */
+.topbar {{
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: 56px;
+  background: transparent;
+  border-bottom: 1px solid transparent;
+  transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}}
+.topbar[data-scrolled="true"] {{
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom-color: var(--border);
+}}
+.topbar-inner {{
+  max-width: 1068px;
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}}
+.top-left {{
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}}
+.brand-wrap {{
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  color: var(--fg);
+  text-decoration: none;
+}}
+.brand-logo {{
+  color: var(--accent);
+  flex-shrink: 0;
+}}
+.brand-wordmark {{
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1;
+}}
+.topbar-sep {{
+  color: var(--muted-fg);
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  flex-shrink: 0;
+}}
+.topbar-doc-title {{
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--muted-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}}
+.topbar[data-scrolled="true"] .topbar-sep,
+.topbar[data-scrolled="true"] .topbar-doc-title {{
+  opacity: 1;
+  transform: translateY(0);
+}}
+.top-actions {{
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}}
+.ghost-btn {{
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--fg);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: var(--text-sm);
+  font-family: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}}
+.ghost-btn:hover {{
+  background: var(--surface);
+  border-color: var(--border-strong);
+}}
+.segmented-theme {{
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}}
+.seg-opt {{
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted-fg);
+  border-radius: 999px;
+  width: 30px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}}
+.seg-opt:hover {{ color: var(--fg); }}
+.seg-opt[aria-pressed="true"] {{
+  background: var(--fg);
+  color: var(--bg);
+}}
+.read-progress {{
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  pointer-events: none;
+  overflow: hidden;
+}}
+.read-progress-bar {{
+  width: 100%;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}}
+.topbar[data-scrolled="true"] .read-progress-bar {{ opacity: 0.9; }}
+
+/* Symmetrical centered single reading column */
+.page-shell {{
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 20px 24px 96px;
+}}
+.main-col {{ min-width: 0; }}
+
+.doc-header {{
+  position: relative;
+  padding: 16px 0 26px;
+  margin-bottom: 26px;
+  border-bottom: 1px solid var(--border);
+}}
+.doc-header::after {{
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 72px;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent) 0 46%, var(--coral) 46% 74%, var(--violet) 74% 100%);
+}}
+.doc-header h1 {{
+  margin: 0 0 12px;
+  font-size: clamp(1.75rem, 3.2vw, 2.35rem);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}}
+.doc-meta {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--muted-fg);
+  font-variant-numeric: tabular-nums;
+}}
+.mira-accent-chip {{
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}}
+
+.stream {{
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}}
+.exchange-sep {{
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 4px 0;
+}}
+
+/* User message: Mira soft cobalt tint rounded bubble, no inner boxes */
+.msg-user-wrap {{
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  scroll-margin-top: 76px;
+}}
+.msg-user-card {{
+  max-width: min(640px, 90%);
+  background: var(--user-bubble-bg);
+  border: 1px solid var(--user-bubble-border);
+  border-radius: 16px;
+  padding: 13px 18px;
+}}
+.msg-user-time {{
+  font-size: var(--text-sm);
+  color: var(--muted-fg);
+  font-variant-numeric: tabular-nums;
+  padding-right: 4px;
+}}
+
+/* Assistant message: full reading column directly on warm dot-grid canvas */
+.msg-assistant {{
+  padding: 2px 0 4px;
+}}
+.msg-asst-meta {{
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 10px;
+  font-size: var(--text-sm);
+  color: var(--muted-fg);
+  font-variant-numeric: tabular-nums;
+}}
+.msg-asst-meta .orca-mark {{
+  color: var(--accent);
+  flex-shrink: 0;
+}}
+.asst-name {{
+  font-weight: 600;
+  color: var(--fg);
+}}
+.asst-provider, .turn-time {{ color: var(--muted-fg); }}
+
+/* Editorial prose: strict 3-size scale and <= 65ch text measure */
+.md-prose > :first-child {{ margin-top: 0; }}
+.md-prose > :last-child {{ margin-bottom: 0; }}
+.md-prose p, .md-prose ul, .md-prose ol, .md-prose blockquote {{
+  max-width: 65ch;
+  font-size: var(--text-body);
+  line-height: 1.72;
+}}
+.md-prose p {{ margin: 0 0 14px; }}
+.md-prose h1, .md-prose h2 {{
+  margin: 24px 0 10px;
+  font-size: var(--text-heading);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  color: var(--fg);
+}}
+.md-prose h2 {{
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}}
+.md-prose h3, .md-prose h4, .md-prose h5, .md-prose h6 {{
+  margin: 18px 0 8px;
+  font-size: var(--text-body);
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--fg);
+}}
+.md-prose h4, .md-prose h5, .md-prose h6 {{ color: var(--muted-fg); }}
+.md-prose ul, .md-prose ol {{
+  margin: 6px 0 14px;
+  padding-left: 22px;
+}}
+.md-prose li {{ margin: 4px 0; }}
+.md-prose li.task-item {{
+  list-style: none;
+  margin-left: -18px;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}}
+.md-prose a {{
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  word-break: break-word;
+  transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}}
+.md-prose a:hover {{ opacity: 0.78; }}
+.md-prose code {{
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  background: var(--inline-code-bg);
+  padding: 1.5px 5px;
+  border-radius: 5px;
+}}
+.md-prose blockquote {{
+  margin: 12px 0 16px;
+  padding: 2px 0 2px 14px;
+  border-left: 2px solid var(--border-strong);
+  color: var(--muted-fg);
+}}
+.md-prose hr {{
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 20px 0;
+}}
+
+/* Elevated code blocks on pure card surface */
+.code-block {{
+  margin: 14px 0 18px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}}
+.code-head {{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px;
+  background: var(--code-head);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+  color: var(--muted-fg);
+}}
+.code-lang {{
+  text-transform: lowercase;
+  font-family: var(--font-mono);
+}}
+.copy-btn {{
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted-fg);
+  font-size: var(--text-sm);
+  font-family: inherit;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}}
+.copy-btn:hover {{
+  background: var(--card);
+  color: var(--fg);
+}}
+.code-block pre {{
+  margin: 0;
+  padding: 13px 16px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.58;
+}}
+.code-block pre code {{
+  background: none;
+  padding: 0;
+  font-size: inherit;
+}}
+.hl-kw {{ color: var(--hl-kw); font-weight: 500; }}
+.hl-str {{ color: var(--hl-str); }}
+.hl-num {{ color: var(--hl-num); }}
+.hl-com {{ color: var(--hl-com); font-style: italic; }}
+
+/* Crisp elevated white/charcoal tables */
+.table-wrap {{
+  margin: 14px 0 18px;
+  overflow-x: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-card);
+}}
+.table-wrap table {{
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}}
+.table-wrap th {{
+  padding: 10px 14px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted-fg);
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}}
+.table-wrap th code {{ font-size: var(--text-sm); }}
+.table-wrap td {{
+  padding: 10px 14px;
+  font-size: var(--text-body);
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}}
+.table-wrap tbody tr:last-child td {{ border-bottom: 0; }}
+
+/* GFM alerts: accent stripe on clean card */
+.md-alert {{
+  margin: 14px 0 16px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  background: var(--card);
+}}
+.md-alert-note {{ border-left-color: var(--accent); }}
+.md-alert-tip {{ border-left-color: #1f7a53; }}
+.md-alert-important {{ border-left-color: var(--violet); }}
+.md-alert-warning {{ border-left-color: #d97706; }}
+.md-alert-caution {{ border-left-color: var(--coral); }}
+.md-alert-title {{
+  font-size: var(--text-sm);
+  font-weight: 650;
+  margin-bottom: 4px;
+  color: var(--fg);
+}}
+
+.orca-item-pill {{
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--accent);
+}}
+
+/* Images: tight natural aspect ratio, zero white sidebars */
+.img-grid {{
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  align-items: flex-start;
+}}
+.img-tile {{
+  display: block;
+  font-size: 0;
+  line-height: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: transparent;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  cursor: zoom-in;
+  transition: opacity 160ms cubic-bezier(0.22, 1, 0.36, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}}
+.img-tile:hover {{
+  opacity: 0.94;
+  transform: scale(1.005);
+}}
+.img-tile img {{
+  display: block;
+  max-width: 100%;
+  max-height: 440px;
+  width: auto;
+  height: auto;
+}}
+.img-grid.two .img-tile img,
+.img-grid.many .img-tile img {{
+  max-height: 260px;
+}}
+.inline-img {{
+  display: block;
+  max-width: 100%;
+  max-height: 440px;
+  width: auto;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  margin: 12px 0;
+  cursor: zoom-in;
+}}
+
+/* Inline ::orca-visual card with crisp Mira offset accent shadow */
+.visual-card {{
+  margin: 14px 0 18px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--card);
+  box-shadow: var(--shadow-mira-offset);
+}}
+.visual-head {{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+}}
+.visual-title {{ font-weight: 600; color: var(--fg); }}
+.visual-open {{ font-size: var(--text-sm); color: var(--accent); text-decoration: none; }}
+.visual-open:hover {{ text-decoration: underline; }}
+.visual-frame {{
+  width: 100%;
+  min-height: 240px;
+  border: 0;
+  display: block;
+  background: var(--bg);
+}}
+
+/* Question & activity blocks */
+.question-card {{
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  padding: 10px 14px;
+  background: var(--card);
+  border-radius: 8px;
+}}
+.q-badge {{
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted-fg);
+  margin-bottom: 6px;
+}}
+.q-row + .q-row {{ margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }}
+.q-title {{ font-weight: 600; margin-bottom: 4px; }}
+.q-ans {{ font-size: var(--text-sm); color: var(--muted-fg); }}
+.q-answer-pill {{
+  display: inline-block;
+  margin-right: 8px;
+  font-weight: 600;
+  color: var(--fg);
+}}
+
+.activity-group {{
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}}
+.activity-item {{
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  padding: 7px 12px;
+  font-size: var(--text-sm);
+}}
+.activity-item summary {{
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+}}
+.activity-item summary::-webkit-details-marker {{ display: none; }}
+.act-tag {{
+  flex-shrink: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--fg);
+}}
+.act-summary {{
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-fg);
+}}
+.act-exit {{
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--muted-fg);
+}}
+.act-body {{ margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }}
+.act-pre {{
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}}
+
+.context-divider {{
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted-fg);
+  font-size: var(--text-sm);
+  margin: 8px 0;
+}}
+.context-divider::before, .context-divider::after {{
+  content: "";
+  flex: 1;
+  border-top: 1px dashed var(--border);
+}}
+
+/* ChatGPT-style Left Tick-Bar Minimap TOC + Hover Preview Popover (Desktop >= 1024px) */
+.minimap-rail {{
+  position: fixed;
+  left: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 35;
+}}
+.minimap-rail[hidden] {{ display: none; }}
+.minimap-ticks {{
+  display: flex;
+  flex-direction: column;
+  max-height: 64vh;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 6px 0;
+}}
+.minimap-ticks::-webkit-scrollbar {{ display: none; }}
+.minimap-tick {{
+  appearance: none;
+  border: 0;
+  background: transparent;
+  width: 44px;
+  height: 14px;
+  padding: 0 8px 0 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  cursor: pointer;
+  flex-shrink: 0;
+}}
+.tick-bar {{
+  display: block;
+  height: 2px;
+  width: 10px;
+  border-radius: 999px;
+  background: var(--tick-d3);
+  transition: width 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), height 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}}
+.minimap-tick[data-dist="0"] .tick-bar {{
+  width: 26px;
+  height: 2.5px;
+  background: var(--fg);
+}}
+.minimap-tick[data-dist="1"] .tick-bar {{
+  width: 19px;
+  background: var(--tick-d1);
+}}
+.minimap-tick[data-dist="2"] .tick-bar {{
+  width: 14px;
+  background: var(--tick-d2);
+}}
+.minimap-tick[data-dist="3"] .tick-bar {{
+  width: 10px;
+  background: var(--tick-d3);
+}}
+.minimap-tick[data-bookmarked="true"] .tick-bar {{
+  background: var(--accent);
+}}
+
+.minimap-popover {{
+  position: fixed;
+  left: 70px;
+  top: 50%;
+  width: 340px;
+  max-width: calc(100vw - 88px);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-popover);
+  padding: 16px 18px;
+  z-index: 36;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-4px);
+  transition: opacity 160ms cubic-bezier(0.22, 1, 0.36, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}}
+.minimap-popover::before {{
+  content: "";
+  position: absolute;
+  top: -10px;
+  bottom: -10px;
+  left: -12px;
+  width: 16px;
+}}
+.minimap-popover[data-open="true"] {{
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(0);
+}}
+.minimap-pop-head {{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}}
+.minimap-pop-title {{
+  min-width: 0;
+  flex: 1;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}}
+.minimap-pop-bm {{
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted-fg);
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 140ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}}
+.minimap-pop-bm:hover {{
+  background: var(--surface);
+  color: var(--fg);
+}}
+.minimap-pop-bm[aria-pressed="true"] {{
+  color: var(--accent);
+}}
+.minimap-pop-bm[aria-pressed="true"] svg {{
+  fill: currentColor;
+}}
+.minimap-pop-excerpt {{
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--muted-fg);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}}
+.minimap-pop-foot {{
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--text-sm);
+  color: var(--muted-fg);
+  font-variant-numeric: tabular-nums;
+}}
+.minimap-pop-icon {{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}}
+
+/* Mobile floating prev/next user-turn jump capsule */
+.mobile-turn-nav {{
+  display: none;
+  position: fixed;
+  right: 16px;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  z-index: 32;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-popover);
+}}
+.mobile-turn-nav[hidden] {{ display: none !important; }}
+.mobile-turn-btn {{
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms cubic-bezier(0.22, 1, 0.36, 1), transform 120ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}}
+.mobile-turn-btn:hover:not(:disabled) {{
+  background: var(--surface);
+  color: var(--accent);
+}}
+.mobile-turn-btn:active:not(:disabled) {{
+  background: var(--accent-soft);
+  color: var(--accent);
+  transform: scale(0.94);
+}}
+.mobile-turn-btn:disabled {{
+  opacity: 0.3;
+  cursor: default;
+  pointer-events: none;
+}}
+.mobile-turn-sep {{
+  width: 18px;
+  height: 1px;
+  background: var(--border);
+  flex-shrink: 0;
+}}
+
+/* Mobile/tablet TOC drawer */
+#toc-toggle {{ display: none; }}
+.toc-backdrop {{
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.38);
+  z-index: 40;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}}
+.toc-backdrop.open {{
+  opacity: 1;
+  pointer-events: auto;
+}}
+.toc-drawer {{
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(360px, 90vw);
+  background: var(--bg);
+  border-left: 1px solid var(--border);
+  z-index: 50;
+  transform: translateX(100%);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  display: flex;
+  flex-direction: column;
+}}
+.toc-drawer.open {{ transform: translateX(0); }}
+.toc-head {{
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--text-body);
+  font-weight: 600;
+}}
+.toc-list {{
+  padding: 10px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}}
+.toc-item {{
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--fg);
+  text-decoration: none;
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}}
+.toc-item:hover {{
+  background: var(--surface);
+  border-color: var(--border-strong);
+}}
+.toc-item-top {{
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}}
+.toc-num {{
+  font-size: var(--text-sm);
+  color: var(--accent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}}
+.toc-text {{
+  min-width: 0;
+  flex: 1;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}}
+.toc-excerpt {{
+  font-size: var(--text-sm);
+  line-height: 1.48;
+  color: var(--muted-fg);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}}
+.toc-meta {{
+  font-size: var(--text-sm);
+  color: var(--muted-fg);
+  font-variant-numeric: tabular-nums;
+}}
+.toc-empty {{
+  font-size: var(--text-sm);
+  color: var(--muted-fg);
+  padding: 6px 4px;
+}}
+
+/* Lightbox with counter & prev/next controls */
+.lightbox {{
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(8, 9, 12, 0.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 180ms;
+}}
+.lightbox:not(.open) * {{
+  pointer-events: none;
+}}
+.lightbox.open {{
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
+}}
+.lightbox-bar {{
+  position: fixed;
+  top: 16px;
+  right: 20px;
+  left: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}}
+.lightbox-counter {{
+  pointer-events: auto;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.12);
+  padding: 5px 12px;
+  border-radius: 999px;
+}}
+.lightbox-close {{
+  pointer-events: auto;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border: 0;
+  border-radius: 999px;
+  width: 36px;
+  height: 36px;
+  font-size: 20px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}}
+.lightbox-close:hover {{ background: rgba(255, 255, 255, 0.24); }}
+.lightbox-nav {{
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 22px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}}
+.lightbox-nav:hover {{ background: rgba(255, 255, 255, 0.26); }}
+.lightbox-nav.prev {{ left: 18px; }}
+.lightbox-nav.next {{ right: 18px; }}
+.lightbox-nav[hidden] {{ display: none; }}
+.lightbox img {{
+  max-width: min(92vw, 1280px);
+  max-height: 84vh;
+  border-radius: 8px;
+  object-fit: contain;
+}}
+
+.doc-footer {{
+  margin-top: 48px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+  color: var(--muted-fg);
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}}
+
+@media (max-width: 1023px) {{
+  .minimap-rail, .minimap-popover {{ display: none !important; }}
+  #toc-toggle {{ display: inline-flex; }}
+  .mobile-turn-nav {{ display: flex; }}
+  .page-shell {{ padding: 16px 20px 112px; }}
+}}
+@media (max-width: 640px) {{
+  .topbar-inner {{ padding: 0 14px; }}
+  .topbar-sep, .topbar-doc-title {{ display: none; }}
+  .page-shell {{ padding: 12px 14px 108px; }}
+  .doc-header {{ padding: 10px 0 20px; margin-bottom: 20px; }}
+  .msg-user-card {{ max-width: 94%; padding: 11px 15px; }}
+  .lightbox-nav {{ width: 36px; height: 36px; }}
+}}
+@media (prefers-reduced-motion: reduce) {{
+  html {{ scroll-behavior: auto; }}
+  *, *::before, *::after {{
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }}
+}}
+</style>
+</head>
+<body>
+<header class="topbar" id="topbar" data-scrolled="false">
+  <div class="topbar-inner">
+    <div class="top-left">
+      <a class="brand-wrap" href="#top" aria-label="返回顶部">
+        <svg class="brand-logo" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M8.5 14.2c1.2 1.8 4.9 1.9 6.8-.3 1.4-1.6 1.2-4.6-.8-6-1.9-1.3-4.9-.8-6.1 1.1-.8 1.3-.7 3.7.1 5.2Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.6"/>
+          <circle cx="14.2" cy="10.2" r="1.1" fill="currentColor"/>
+        </svg>
+        <span class="brand-wordmark">Orca</span>
+      </a>
+      <span class="topbar-sep" aria-hidden="true">/</span>
+      <span class="topbar-doc-title" title="{title}">{title}</span>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="ghost-btn" id="toc-toggle">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <line x1="4" y1="6" x2="20" y2="6"></line>
+          <line x1="4" y1="12" x2="14" y2="12"></line>
+          <line x1="4" y1="18" x2="18" y2="18"></line>
+        </svg>
+        <span>目录</span>
+      </button>
+      <div class="segmented-theme" role="group" aria-label="颜色主题">
+        <button type="button" class="seg-opt" id="theme-light" data-theme-choice="light" aria-label="浅色主题" aria-pressed="false">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+        </button>
+        <button type="button" class="seg-opt" id="theme-dark" data-theme-choice="dark" aria-label="深色主题" aria-pressed="false">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+  <div class="read-progress" aria-hidden="true"><div class="read-progress-bar" id="read-progress-bar"></div></div>
+</header>
+
+<nav class="minimap-rail" id="minimap-rail" aria-label="对话目录"{minimap_hidden_attr}>
+  <div class="minimap-ticks" id="minimap-ticks">{minimap_ticks}</div>
+</nav>
+<div class="minimap-popover" id="minimap-popover" data-open="false" role="region" aria-label="轮次预览">
+  <div class="minimap-pop-head">
+    <div class="minimap-pop-title" id="minimap-pop-title"></div>
+    <button type="button" class="minimap-pop-bm" id="minimap-pop-bm" aria-label="标记该轮次" aria-pressed="false">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+      </svg>
+    </button>
+  </div>
+  <div class="minimap-pop-excerpt" id="minimap-pop-excerpt"></div>
+  <div class="minimap-pop-foot">
+    <span class="minimap-pop-icon" id="minimap-pop-icon" aria-hidden="true"></span>
+    <span id="minimap-pop-meta"></span>
+  </div>
+</div>
+
+<div class="page-shell" id="top">
+  <div class="main-col">
+    <header class="doc-header">
+      <h1>{title}</h1>
+      <div class="doc-meta">
+        <span class="mira-accent-chip">{provider}</span>
+        <span>{doc_meta_tail}</span>
+      </div>
+    </header>
+
+    <main class="stream">
+{stream_html}
+    </main>
+
+    <footer class="doc-footer">
+      <span>Exported from Orca · {provider} · {mode_badge}</span>
+      <span>{updated_at}</span>
+    </footer>
+  </div>
+</div>
+
+<div class="mobile-turn-nav" id="mobile-turn-nav" role="group" aria-label="快速跳转用户消息"{mobile_nav_hidden_attr}>
+  <button type="button" class="mobile-turn-btn" id="mobile-prev-turn" aria-label="上一条用户消息" title="上一条用户消息">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <polyline points="18 15 12 9 6 15"></polyline>
+    </svg>
+  </button>
+  <span class="mobile-turn-sep" aria-hidden="true"></span>
+  <button type="button" class="mobile-turn-btn" id="mobile-next-turn" aria-label="下一条用户消息" title="下一条用户消息">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <polyline points="6 9 12 15 18 9"></polyline>
+    </svg>
+  </button>
+</div>
+
+<div class="toc-backdrop" id="toc-backdrop"></div>
+<aside class="toc-drawer" id="toc-drawer" aria-label="对话目录">
+  <div class="toc-head"><span>对话目录 ({turn_count})</span><button type="button" class="ghost-btn" id="toc-close">关闭</button></div>
+  <div class="toc-list">{toc_items}</div>
+</aside>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="图片预览">
+  <div class="lightbox-bar">
+    <span class="lightbox-counter" id="lightbox-counter">1 / 1</span>
+    <button type="button" class="lightbox-close" id="lightbox-close" aria-label="关闭">×</button>
+  </div>
+  <button type="button" class="lightbox-nav prev" id="lightbox-prev" aria-label="上一张" hidden>‹</button>
+  <img id="lightbox-img" src="" alt="" />
+  <button type="button" class="lightbox-nav next" id="lightbox-next" aria-label="下一张" hidden>›</button>
+</div>
+
+<script>
+(function () {{
+  function isDark() {{ return document.documentElement.classList.contains('dark'); }}
+  function syncVisualThemes() {{
+    var scheme = isDark() ? 'dark' : 'light';
+    var frames = document.querySelectorAll('iframe.visual-frame');
+    for (var i = 0; i < frames.length; i++) {{
+      try {{
+        frames[i].contentWindow.postMessage({{ type: 'orca-visual-theme', colorScheme: scheme }}, '*');
+      }} catch (e) {{}}
+    }}
+  }}
+
+  var btnLight = document.getElementById('theme-light');
+  var btnDark = document.getElementById('theme-dark');
+  function updateThemeControls() {{
+    var dark = isDark();
+    btnLight.setAttribute('aria-pressed', dark ? 'false' : 'true');
+    btnDark.setAttribute('aria-pressed', dark ? 'true' : 'false');
+  }}
+  function setDarkTheme(dark) {{
+    document.documentElement.classList.toggle('dark', dark);
+    document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+    try {{ localStorage.setItem('orca-share-theme', dark ? 'dark' : 'light'); }} catch (e) {{}}
+    updateThemeControls();
+    syncVisualThemes();
+  }}
+  updateThemeControls();
+  btnLight.addEventListener('click', function () {{ setDarkTheme(false); }});
+  btnDark.addEventListener('click', function () {{ setDarkTheme(true); }});
+
+  // Topbar scroll state + progress bar + ChatGPT-style minimap TOC
+  var topbar = document.getElementById('topbar');
+  var progressBar = document.getElementById('read-progress-bar');
+  var turnSections = Array.prototype.slice.call(document.querySelectorAll('.msg-user-wrap[id]'));
+  var ticksWrap = document.getElementById('minimap-ticks');
+  var ticks = Array.prototype.slice.call(document.querySelectorAll('.minimap-tick'));
+  var popover = document.getElementById('minimap-popover');
+  var popTitle = document.getElementById('minimap-pop-title');
+  var popExcerpt = document.getElementById('minimap-pop-excerpt');
+  var popIcon = document.getElementById('minimap-pop-icon');
+  var popMeta = document.getElementById('minimap-pop-meta');
+  var popBm = document.getElementById('minimap-pop-bm');
+
+  var FOOTER_ICONS = {{
+    visual: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7" rx="1"/><rect x="12" y="6" width="3" height="11" rx="1"/><rect x="17" y="13" width="3" height="4" rx="1"/></svg>',
+    image: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/></svg>',
+    code: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
+    turn: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></svg>'
+  }};
+
+  var bmKey = 'orca-share-bm:' + (location.pathname || '/');
+  var bookmarked = {{}};
+  try {{
+    var savedBm = JSON.parse(localStorage.getItem(bmKey) || '[]');
+    if (Array.isArray(savedBm)) {{
+      for (var bi = 0; bi < savedBm.length; bi++) {{
+        bookmarked[String(savedBm[bi])] = true;
+      }}
+    }}
+  }} catch (e) {{}}
+  for (var tk = 0; tk < ticks.length; tk++) {{
+    var tid = ticks[tk].getAttribute('data-target') || '';
+    if (bookmarked[tid]) ticks[tk].setAttribute('data-bookmarked', 'true');
+  }}
+
+  var activeIdx = 0;
+  var hoveredIdx = null;
+  var hideTimer = null;
+
+  function applyMinimapWave(focusIdx) {{
+    if (!ticks.length) return;
+    for (var i = 0; i < ticks.length; i++) {{
+      var d = Math.min(3, Math.abs(i - focusIdx));
+      ticks[i].setAttribute('data-dist', String(d));
+    }}
+  }}
+
+  function openPopoverForTick(tick) {{
+    if (!tick || !popover) return;
+    var idx = Number(tick.getAttribute('data-idx') || 0);
+    var targetId = tick.getAttribute('data-target') || '';
+    hoveredIdx = idx;
+    applyMinimapWave(idx);
+
+    popTitle.textContent = tick.getAttribute('data-title') || '';
+    popExcerpt.textContent = tick.getAttribute('data-excerpt') || '';
+    var kind = tick.getAttribute('data-footer-kind') || 'turn';
+    popIcon.innerHTML = FOOTER_ICONS[kind] || FOOTER_ICONS.turn;
+    popMeta.textContent = tick.getAttribute('data-footer') || '';
+    popBm.setAttribute('aria-pressed', bookmarked[targetId] ? 'true' : 'false');
+    popover.setAttribute('data-current-target', targetId);
+
+    popover.setAttribute('data-open', 'true');
+    var rect = tick.getBoundingClientRect();
+    var popH = popover.offsetHeight || 156;
+    var topPx = Math.round(rect.top + (rect.height / 2) - (popH / 2));
+    var maxTop = Math.max(68, window.innerHeight - popH - 18);
+    topPx = Math.max(68, Math.min(topPx, maxTop));
+    popover.style.top = topPx + 'px';
+  }}
+
+  function hidePopover() {{
+    if (!popover) return;
+    popover.setAttribute('data-open', 'false');
+    hoveredIdx = null;
+    applyMinimapWave(activeIdx);
+  }}
+
+  function scheduleHidePopover() {{
+    if (hideTimer) clearTimeout(hideTimer);
+    hideTimer = setTimeout(hidePopover, 150);
+  }}
+
+  function cancelHidePopover() {{
+    if (hideTimer) {{
+      clearTimeout(hideTimer);
+      hideTimer = null;
+    }}
+  }}
+
+  function scrollToTurnId(targetId) {{
+    if (!targetId) return;
+    var el = document.getElementById(targetId);
+    if (el && el.scrollIntoView) {{
+      el.scrollIntoView({{ behavior: 'smooth', block: 'start' }});
+    }}
+  }}
+
+  if (ticks.length && ticksWrap && popover) {{
+    for (var ti = 0; ti < ticks.length; ti++) {{
+      (function (tick) {{
+        tick.addEventListener('mouseenter', function () {{
+          cancelHidePopover();
+          openPopoverForTick(tick);
+        }});
+        tick.addEventListener('focus', function () {{
+          cancelHidePopover();
+          openPopoverForTick(tick);
+        }});
+        tick.addEventListener('click', function () {{
+          var tgt = tick.getAttribute('data-target') || '';
+          scrollToTurnId(tgt);
+          hidePopover();
+        }});
+      }})(ticks[ti]);
+    }}
+    ticksWrap.addEventListener('mouseleave', scheduleHidePopover);
+    popover.addEventListener('mouseenter', cancelHidePopover);
+    popover.addEventListener('mouseleave', scheduleHidePopover);
+    popover.addEventListener('click', function (ev) {{
+      if (ev.target && ev.target.closest && ev.target.closest('#minimap-pop-bm')) return;
+      var tgt = popover.getAttribute('data-current-target') || '';
+      scrollToTurnId(tgt);
+      hidePopover();
+    }});
+    popBm.addEventListener('click', function (ev) {{
+      ev.stopPropagation();
+      var tgt = popover.getAttribute('data-current-target') || '';
+      if (!tgt) return;
+      var nextState = !bookmarked[tgt];
+      if (nextState) bookmarked[tgt] = true;
+      else delete bookmarked[tgt];
+      popBm.setAttribute('aria-pressed', nextState ? 'true' : 'false');
+      for (var k = 0; k < ticks.length; k++) {{
+        if (ticks[k].getAttribute('data-target') === tgt) {{
+          ticks[k].setAttribute('data-bookmarked', nextState ? 'true' : 'false');
+        }}
+      }}
+      try {{
+        var arr = [];
+        for (var key in bookmarked) {{
+          if (Object.prototype.hasOwnProperty.call(bookmarked, key) && bookmarked[key]) arr.push(key);
+        }}
+        localStorage.setItem(bmKey, JSON.stringify(arr));
+      }} catch (e) {{}}
+    }});
+  }}
+
+  var mobilePrevBtn = document.getElementById('mobile-prev-turn');
+  var mobileNextBtn = document.getElementById('mobile-next-turn');
+  var NAV_ANCHOR_Y = 76;
+  var NAV_TOL = 28;
+
+  function findPrevUserTurn() {{
+    if (!turnSections.length) return null;
+    var match = null;
+    for (var i = 0; i < turnSections.length; i++) {{
+      if (turnSections[i].getBoundingClientRect().top < (NAV_ANCHOR_Y - NAV_TOL)) {{
+        match = turnSections[i];
+      }} else {{
+        break;
+      }}
+    }}
+    return match;
+  }}
+
+  function findNextUserTurn() {{
+    if (!turnSections.length) return null;
+    var y = window.scrollY || document.documentElement.scrollTop || 0;
+    if (y + window.innerHeight >= document.documentElement.scrollHeight - 4) {{
+      return null;
+    }}
+    for (var i = 0; i < turnSections.length; i++) {{
+      var top = turnSections[i].getBoundingClientRect().top;
+      if (top > (NAV_ANCHOR_Y + NAV_TOL)) {{
+        if (i === 0 && top < window.innerHeight * 0.65 && turnSections.length > 1) {{
+          return turnSections[1];
+        }}
+        return turnSections[i];
+      }}
+    }}
+    return null;
+  }}
+
+  function updateMobileTurnNav() {{
+    if (!mobilePrevBtn || !mobileNextBtn) return;
+    mobilePrevBtn.disabled = !findPrevUserTurn();
+    mobileNextBtn.disabled = !findNextUserTurn();
+  }}
+
+  if (mobilePrevBtn) {{
+    mobilePrevBtn.addEventListener('click', function () {{
+      var target = findPrevUserTurn();
+      if (target) scrollToTurnId(target.id);
+    }});
+  }}
+  if (mobileNextBtn) {{
+    mobileNextBtn.addEventListener('click', function () {{
+      var target = findNextUserTurn();
+      if (target) scrollToTurnId(target.id);
+    }});
+  }}
+
+  var rafPending = false;
+  function updateScrollState() {{
+    rafPending = false;
+    var y = window.scrollY || document.documentElement.scrollTop || 0;
+    topbar.setAttribute('data-scrolled', y > 24 ? 'true' : 'false');
+    var docH = document.documentElement.scrollHeight - window.innerHeight;
+    var pct = docH > 0 ? Math.min(1, Math.max(0, y / docH)) : 0;
+    progressBar.style.transform = 'scaleX(' + pct.toFixed(4) + ')';
+
+    if (turnSections.length && ticks.length) {{
+      var foundIdx = 0;
+      for (var t = 0; t < turnSections.length; t++) {{
+        if (turnSections[t].getBoundingClientRect().top <= 140) {{
+          foundIdx = t;
+        }} else {{
+          break;
+        }}
+      }}
+      activeIdx = foundIdx;
+      if (hoveredIdx === null) {{
+        applyMinimapWave(activeIdx);
+      }}
+    }}
+    updateMobileTurnNav();
+  }}
+  updateScrollState();
+  window.addEventListener('resize', updateMobileTurnNav, {{ passive: true }});
+  window.addEventListener('scroll', function () {{
+    if (!rafPending) {{
+      rafPending = true;
+      window.requestAnimationFrame(updateScrollState);
+    }}
+  }}, {{ passive: true }});
+
+  window.addEventListener('message', function (ev) {{
+    if (!ev || !ev.data || ev.data.type !== 'orca-visual-size') return;
+    var id = ev.data.id;
+    var h = Number(ev.data.height);
+    if (!id || !isFinite(h) || h <= 0) return;
+    var frame = document.querySelector('iframe.visual-frame[data-visual-id="' + CSS.escape(id) + '"]');
+    if (frame) frame.style.height = Math.min(Math.max(h + 8, 180), 4000) + 'px';
+  }});
+  var vFrames = document.querySelectorAll('iframe.visual-frame');
+  for (var vf = 0; vf < vFrames.length; vf++) {{
+    vFrames[vf].addEventListener('load', syncVisualThemes);
+  }}
+
+  // Copy buttons
+  var copyDefaultHtml = null;
+  document.addEventListener('click', function (ev) {{
+    var btn = ev.target && ev.target.closest ? ev.target.closest('[data-copy]') : null;
+    if (!btn) return;
+    var block = btn.closest('.code-block');
+    var code = block ? block.querySelector('pre code') : null;
+    if (!code) return;
+    var text = code.textContent || '';
+    if (navigator.clipboard && navigator.clipboard.writeText) {{
+      navigator.clipboard.writeText(text).then(function () {{
+        if (!copyDefaultHtml) copyDefaultHtml = btn.innerHTML;
+        var span = btn.querySelector('span');
+        if (span) span.textContent = '已复制';
+        setTimeout(function () {{
+          if (span) span.textContent = '复制';
+        }}, 1400);
+      }});
+    }}
+  }});
+
+  // Mobile/tablet TOC drawer
+  var tocDrawer = document.getElementById('toc-drawer');
+  var tocBackdrop = document.getElementById('toc-backdrop');
+  function setToc(open) {{
+    tocDrawer.classList.toggle('open', open);
+    tocBackdrop.classList.toggle('open', open);
+  }}
+  document.getElementById('toc-toggle').addEventListener('click', function () {{ setToc(true); }});
+  document.getElementById('toc-close').addEventListener('click', function () {{ setToc(false); }});
+  tocBackdrop.addEventListener('click', function () {{ setToc(false); }});
+  tocDrawer.addEventListener('click', function (ev) {{
+    if (ev.target && ev.target.closest && ev.target.closest('a.toc-item')) setToc(false);
+  }});
+
+  // Lightbox with gallery navigation
+  var lb = document.getElementById('lightbox');
+  var lbImg = document.getElementById('lightbox-img');
+  var lbCounter = document.getElementById('lightbox-counter');
+  var lbPrev = document.getElementById('lightbox-prev');
+  var lbNext = document.getElementById('lightbox-next');
+  var galleryItems = [];
+  var galleryNodes = document.querySelectorAll('[data-lightbox-src], img.inline-img');
+  for (var gi = 0; gi < galleryNodes.length; gi++) {{
+    var gNode = galleryNodes[gi];
+    var gSrc = gNode.getAttribute('data-lightbox-src') || gNode.getAttribute('src') || '';
+    var gAlt = gNode.getAttribute('data-lightbox-alt') || gNode.getAttribute('alt') || '';
+    if (gSrc) galleryItems.push({{ src: gSrc, alt: gAlt, node: gNode }});
+  }}
+  var currentLbIdx = 0;
+  function showLbIndex(idx) {{
+    if (!galleryItems.length) return;
+    currentLbIdx = (idx + galleryItems.length) % galleryItems.length;
+    var cur = galleryItems[currentLbIdx];
+    lbImg.src = cur.src;
+    lbImg.alt = cur.alt;
+    lbCounter.textContent = (currentLbIdx + 1) + ' / ' + galleryItems.length;
+    var multi = galleryItems.length > 1;
+    lbPrev.hidden = !multi;
+    lbNext.hidden = !multi;
+  }}
+  function openLbForNode(targetNode, src, alt) {{
+    var found = -1;
+    for (var k = 0; k < galleryItems.length; k++) {{
+      if (galleryItems[k].node === targetNode) {{ found = k; break; }}
+    }}
+    if (found === -1) {{
+      galleryItems.push({{ src: src, alt: alt || '', node: targetNode }});
+      found = galleryItems.length - 1;
+    }}
+    showLbIndex(found);
+    lb.classList.add('open');
+  }}
+  function closeLb() {{
+    lb.classList.remove('open');
+    lbImg.src = '';
+  }}
+  document.addEventListener('click', function (ev) {{
+    var tile = ev.target && ev.target.closest ? ev.target.closest('[data-lightbox-src]') : null;
+    if (tile) {{
+      openLbForNode(tile, tile.getAttribute('data-lightbox-src'), tile.getAttribute('data-lightbox-alt'));
+      return;
+    }}
+    if (ev.target && ev.target.classList && ev.target.classList.contains('inline-img')) {{
+      openLbForNode(ev.target, ev.target.getAttribute('src'), ev.target.getAttribute('alt'));
+    }}
+  }});
+  lbPrev.addEventListener('click', function (ev) {{ ev.stopPropagation(); showLbIndex(currentLbIdx - 1); }});
+  lbNext.addEventListener('click', function (ev) {{ ev.stopPropagation(); showLbIndex(currentLbIdx + 1); }});
+  document.getElementById('lightbox-close').addEventListener('click', closeLb);
+  lb.addEventListener('click', function (ev) {{ if (ev.target === lb) closeLb(); }});
+  document.addEventListener('keydown', function (ev) {{
+    if (ev.key === 'Escape') {{ closeLb(); setToc(false); hidePopover(); }}
+    else if (lb.classList.contains('open') && galleryItems.length > 1) {{
+      if (ev.key === 'ArrowLeft') showLbIndex(currentLbIdx - 1);
+      else if (ev.key === 'ArrowRight') showLbIndex(currentLbIdx + 1);
+    }}
+  }});
+
+  // Lightweight zero-CDN syntax highlight
+  var KW = /\\b(async|await|break|case|catch|class|const|continue|def|default|elif|else|enum|export|extends|false|finally|for|from|function|if|import|in|interface|let|none|None|null|pass|raise|return|struct|switch|throw|true|True|False|try|type|typeof|var|while|with|yield)\\b/g;
+  function highlightCode(el) {{
+    var text = el.textContent || '';
+    if (text.length > 24000) return;
+    var tokenRe = /(#[^\\n]*|\\/\\/[^\\n]*|"(?:\\\\.|[^"\\\\])*"|'(?:\\\\.|[^'\\\\])*'|\\b\\d+(?:\\.\\d+)?\\b)/g;
+    var frag = document.createDocumentFragment();
+    var last = 0;
+    var m;
+    function appendKwText(chunk) {{
+      var klast = 0, km;
+      KW.lastIndex = 0;
+      while ((km = KW.exec(chunk)) !== null) {{
+        if (km.index > klast) frag.appendChild(document.createTextNode(chunk.slice(klast, km.index)));
+        var s = document.createElement('span');
+        s.className = 'hl-kw';
+        s.textContent = km[0];
+        frag.appendChild(s);
+        klast = km.index + km[0].length;
+      }}
+      if (klast < chunk.length) frag.appendChild(document.createTextNode(chunk.slice(klast)));
+    }}
+    while ((m = tokenRe.exec(text)) !== null) {{
+      if (m.index > last) appendKwText(text.slice(last, m.index));
+      var tok = m[0];
+      var span = document.createElement('span');
+      if (tok[0] === '#' || tok.slice(0, 2) === '//') span.className = 'hl-com';
+      else if (tok[0] === '"' || tok[0] === "'") span.className = 'hl-str';
+      else span.className = 'hl-num';
+      span.textContent = tok;
+      frag.appendChild(span);
+      last = m.index + tok.length;
+    }}
+    if (last < text.length) appendKwText(text.slice(last));
+    el.textContent = '';
+    el.appendChild(frag);
+  }}
+  var codes = document.querySelectorAll('.code-block pre code');
+  for (var j = 0; j < codes.length; j++) {{
+    var cls = codes[j].className || '';
+    if (cls !== 'language-text') highlightCode(codes[j]);
+  }}
+}})();
+</script>
+</body>
+</html>
+"""

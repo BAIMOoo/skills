@@ -1,0 +1,321 @@
+"""Sanitize, filter, and redact Orca sessions prior to HTML rendering."""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+from pathlib import Path
+from typing import Any
+from urllib.parse import unquote, urlparse
+
+from models import ChatItem, RedactionReport, SessionDocument
+
+VALID_MODES = ("clean", "standard", "full")
+
+_ORCA_WRAPPER_BLOCK_RE = re.compile(
+    r"^\s*\[Orca:[^\]]*\]\s*\r?\n<<<[\s\S]*?>>>\s*(?:\r?\n)*",
+    re.MULTILINE,
+)
+_ORCA_WRAPPER_LINE_RE = re.compile(r"^\s*\[Orca:[^\r\n]+\]\s*(?:\r?\n)*")
+_USER_REQ_OPEN_RE = re.compile(r"^\s*<USER_REQUEST>\s*(?:\r?\n)*")
+_USER_REQ_CLOSE_RE = re.compile(r"(?:\r?\n)*\s*</USER_REQUEST>\s*$")
+_LEADING_IMAGE_TAG_RE = re.compile(r"^(?:\[Image #\d+\]\s*)+")
+
+_MD_FILE_LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\((file:///[^)\s]+)\)")
+_MD_ITEM_LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\(item:(\d+)\)")
+
+_REDACTION_RULES: list[tuple[str, re.Pattern[str], str]] = [
+    (
+        "PRIVATE_KEY",
+        re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"),
+        "[REDACTED:PRIVATE_KEY]",
+    ),
+    (
+        "API_KEY",
+        re.compile(r"\bsk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{20,}\b"),
+        "[REDACTED:API_KEY]",
+    ),
+    (
+        "GITHUB_TOKEN",
+        re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]{20,}\b"),
+        "[REDACTED:GITHUB_TOKEN]",
+    ),
+    (
+        "AWS_KEY",
+        re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+        "[REDACTED:AWS_KEY]",
+    ),
+    (
+        "GOOGLE_API_KEY",
+        re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),
+        "[REDACTED:GOOGLE_API_KEY]",
+    ),
+    (
+        "SLACK_TOKEN",
+        re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{10,}\b"),
+        "[REDACTED:SLACK_TOKEN]",
+    ),
+    (
+        "BEARER_TOKEN",
+        re.compile(r"(Bearer\s+)[A-Za-z0-9._~+/-]{20,}=*", re.IGNORECASE),
+        r"\1[REDACTED:BEARER_TOKEN]",
+    ),
+    (
+        "JWT",
+        re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"),
+        "[REDACTED:JWT]",
+    ),
+    (
+        "URL_CREDENTIAL",
+        re.compile(r"(https?://)([^:@/\s]+):([^@/\s]+)@"),
+        r"\1\2:[REDACTED:PASSWORD]@",
+    ),
+    (
+        "LOCAL_HOME_PATH",
+        re.compile(
+            r"(?:[A-Za-z]:\\\\Users\\\\[^\\\\/\s\"'`]+|[A-Za-z]:\\Users\\[^\\/\s\"'`]+|[A-Za-z]:/Users/[^\\/\s\"'`]+|/Users/[^/\s\"'`]+|/home/[^/\s\"'`]+)"
+        ),
+        "~",
+    ),
+]
+
+
+def strip_orca_wrappers(text: str, report: RedactionReport) -> str:
+    """Strip Orca-injected wrapper blocks from user messages."""
+    if not text:
+        return ""
+    out = text
+    if _USER_REQ_OPEN_RE.search(out):
+        out = _USER_REQ_OPEN_RE.sub("", out, count=1)
+        out = _USER_REQ_CLOSE_RE.sub("", out, count=1)
+
+    changed = True
+    while changed:
+        changed = False
+        new_out, n1 = _ORCA_WRAPPER_BLOCK_RE.subn("", out, count=1)
+        if n1:
+            report.stripped_system_wrappers += n1
+            out = new_out
+            changed = True
+            continue
+        new_out, n2 = _ORCA_WRAPPER_LINE_RE.subn("", out, count=1)
+        if n2:
+            report.stripped_system_wrappers += n2
+            out = new_out
+            changed = True
+
+    return out.strip()
+
+
+def neutralize_local_file_links(text: str) -> str:
+    """Replace local file:/// links with safe inline code spans and tag Orca item links."""
+    if not text:
+        return ""
+
+    def _replace_file_link(match: re.Match[str]) -> str:
+        label = match.group(1).strip()
+        raw_uri = match.group(2)
+        parsed = urlparse(raw_uri)
+        frag = f"#{parsed.fragment}" if parsed.fragment else ""
+        path_part = unquote(parsed.path)
+        base = Path(path_part).name if path_part else label
+        if label and label != base and not label.startswith(("C:", "D:", "/", "~")):
+            display = f"{label}"
+        else:
+            display = f"{base}{frag}" if frag and frag not in base else base
+        return f"`{display}`"
+
+    out = _MD_FILE_LINK_RE.sub(_replace_file_link, text)
+    out = _MD_ITEM_LINK_RE.sub(r"[[orca-item:\2|\1]]", out)
+    return out
+
+
+def redact_text(text: str, report: RedactionReport) -> str:
+    """Apply secret and local home-path redaction rules."""
+    if not text or not report.enabled:
+        return text
+    out = text
+    for category, pattern, replacement in _REDACTION_RULES:
+        out, n = pattern.subn(replacement, out)
+        report.add(category, n)
+    return out
+
+
+def _redact_json_value(value: Any, report: RedactionReport) -> Any:
+    if isinstance(value, str):
+        return redact_text(value, report)
+    if isinstance(value, list):
+        return [_redact_json_value(v, report) for v in value]
+    if isinstance(value, dict):
+        return {k: _redact_json_value(v, report) for k, v in value.items()}
+    return value
+
+
+def _should_keep_item(item: ChatItem, mode: str) -> bool:
+    if item.kind == "context-clear":
+        return True
+    if item.kind == "message":
+        if item.role in ("user", "assistant"):
+            return True
+        if item.role == "reasoning":
+            return mode in ("standard", "full")
+        return False
+    if item.kind == "question":
+        return True
+    if item.kind == "tool-call":
+        return mode in ("standard", "full")
+    if item.kind in ("diff", "bot-item-note", "agent-handoff"):
+        return mode == "full"
+    return False
+
+
+def _strip_trailing_share_turn(items: list[ChatItem], report: RedactionReport) -> list[ChatItem]:
+    """Drop the trailing user turn (e.g. 'share this session') when appropriate."""
+    user_indices = [i for i, it in enumerate(items) if it.kind == "message" and it.role == "user"]
+    if len(user_indices) <= 1:
+        return items
+    last_user_idx = user_indices[-1]
+    tail = items[last_user_idx:]
+    has_completed_assistant = any(
+        it.kind == "message" and it.role == "assistant" and it.is_completed_turn and it.text.strip()
+        for it in tail
+    )
+    last_user_text = items[last_user_idx].text.lower()
+    looks_like_share = any(
+        kw in last_user_text
+        for kw in ("分享", "公网链接", "share", "export", "orca-session-share")
+    )
+    if not has_completed_assistant or looks_like_share:
+        report.stripped_trailing_turns += 1
+        return items[:last_user_idx]
+    return items
+
+
+def sanitize_session(
+    doc: SessionDocument,
+    *,
+    mode: str = "clean",
+    redact: bool = True,
+    strip_last_turn: bool = False,
+    title_override: str | None = None,
+) -> tuple[SessionDocument, RedactionReport]:
+    """Filter, clean, and redact a SessionDocument according to export options."""
+    if mode not in VALID_MODES:
+        raise ValueError(f"Unsupported mode '{mode}'. Choose from: {', '.join(VALID_MODES)}")
+
+    report = RedactionReport(enabled=redact)
+    out_doc = copy.deepcopy(doc)
+
+    if title_override and title_override.strip():
+        out_doc.title = title_override.strip()
+    out_doc.title = redact_text(strip_orca_wrappers(out_doc.title, RedactionReport(enabled=False)), report)
+    if out_doc.branch:
+        out_doc.branch = redact_text(out_doc.branch, report)
+
+    items = list(out_doc.items)
+    if strip_last_turn:
+        items = _strip_trailing_share_turn(items, report)
+
+    cleaned_items: list[ChatItem] = []
+    used_asset_ids: set[str] = set()
+    used_visual_ids: set[str] = set()
+
+    for item in items:
+        if not _should_keep_item(item, mode):
+            continue
+
+        new_item = copy.deepcopy(item)
+        if new_item.kind == "message":
+            if new_item.role == "user":
+                new_item.text = strip_orca_wrappers(new_item.text, report)
+                if new_item.images:
+                    new_item.text = _LEADING_IMAGE_TAG_RE.sub("", new_item.text).strip()
+            if new_item.role in ("user", "assistant"):
+                new_item.text = neutralize_local_file_links(new_item.text)
+            new_item.text = redact_text(new_item.text, report)
+
+            if not new_item.text.strip() and not new_item.images and not new_item.visuals:
+                continue
+
+        elif new_item.kind == "tool-call":
+            limit = 2000 if mode == "standard" else 12000
+            txt = redact_text(new_item.text or "", report)
+            if len(txt) > limit:
+                txt = txt[:limit] + f"\n... [truncated {len(txt) - limit} chars]"
+            new_item.text = txt
+            new_item.meta = _redact_json_value(new_item.meta, report)
+
+        elif new_item.kind == "diff":
+            txt = redact_text(new_item.text or "", report)
+            if len(txt) > 12000:
+                txt = txt[:12000] + f"\n... [truncated {len(txt) - 12000} chars]"
+            new_item.text = txt
+            new_item.meta = _redact_json_value(new_item.meta, report)
+
+        else:
+            new_item.text = redact_text(new_item.text, report)
+            new_item.meta = _redact_json_value(new_item.meta, report)
+
+        for img in new_item.images:
+            img.alt = redact_text(img.alt, report)
+            used_asset_ids.add(img.asset_id)
+        for vis in new_item.visuals:
+            vis.title = redact_text(vis.title, report)
+            used_visual_ids.add(vis.visual_id)
+
+        cleaned_items.append(new_item)
+
+    # Trim leading/trailing/consecutive context-clear dividers
+    deduped_items: list[ChatItem] = []
+    for it in cleaned_items:
+        if it.kind == "context-clear":
+            if not deduped_items or deduped_items[-1].kind == "context-clear":
+                continue
+        deduped_items.append(it)
+    while deduped_items and deduped_items[-1].kind == "context-clear":
+        deduped_items.pop()
+
+    out_doc.items = deduped_items
+    out_doc.assets = [a for a in out_doc.assets if a.asset_id in used_asset_ids]
+    out_doc.visuals = [v for v in out_doc.visuals if v.visual_id in used_visual_ids]
+    if not out_doc.title:
+        out_doc.title = f"Orca Session {out_doc.session_id[:8]}"
+    return out_doc, report
+
+
+def summarize_session_stats(doc: SessionDocument) -> dict[str, int]:
+    """Compute concise item/media counts for CLI output."""
+    user_turns = sum(1 for it in doc.items if it.kind == "message" and it.role == "user")
+    assistant_turns = sum(1 for it in doc.items if it.kind == "message" and it.role == "assistant")
+    reasoning_count = sum(1 for it in doc.items if it.kind == "message" and it.role == "reasoning")
+    tool_count = sum(1 for it in doc.items if it.kind == "tool-call")
+    diff_count = sum(1 for it in doc.items if it.kind == "diff")
+    return {
+        "userTurns": user_turns,
+        "assistantTurns": assistant_turns,
+        "reasoningBlocks": reasoning_count,
+        "toolCalls": tool_count,
+        "diffs": diff_count,
+        "images": len(doc.assets),
+        "visuals": len(doc.visuals),
+    }
+
+
+def compact_tool_input(raw_input: Any) -> str:
+    """Format a compact one-line summary for tool-call arguments."""
+    if raw_input is None:
+        return ""
+    if isinstance(raw_input, dict):
+        for preferred in ("command", "CommandLine", "Path", "path", "query", "Query", "url", "Url"):
+            val = raw_input.get(preferred)
+            if isinstance(val, str) and val.strip():
+                one = " ".join(val.strip().splitlines())
+                return one[:160] + ("…" if len(one) > 160 else "")
+        try:
+            s = json.dumps(raw_input, ensure_ascii=False)
+        except Exception:
+            s = str(raw_input)
+        return s[:160] + ("…" if len(s) > 160 else "")
+    s = str(raw_input).strip()
+    return s[:160] + ("…" if len(s) > 160 else "")
