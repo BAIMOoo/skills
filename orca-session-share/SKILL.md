@@ -26,7 +26,7 @@ If `~/.orca/session-share.json` does not exist yet, read [references/publishers.
    - Default mode: `clean` (user prompts, assistant replies, resolved questions, images, inline `::orca-visual` cards).
    - Pass `--mode standard` when the user wants collapsible thinking and tool-call summaries, or `--mode full` to include diffs and full tool outputs.
    - Pass `--since-clear` if the user only wants turns after the latest context clear.
-   - Default skin: `mira` (refined editorial style). Pass `--style pixel` to default the generated page to the refined pixel-art skin; readers can also toggle Modern / Pixel live in the topbar or open any link with `?style=pixel`.
+   - Default skin: `pixel` (refined notched pixel-art style). Pass `--style mira` for the modern editorial style; readers can also toggle Pixel / Modern live in the topbar or open any link with `?style=mira` or `?style=pixel`.
 3. **Preview first or publish directly**
    - If the user asks to inspect before uploading (or no remote publisher is configured), run `preview --session <target> --mode <mode> --json` and report the local `indexPath`, item stats, and redaction counts.
    - Otherwise run `publish --session <target> --mode <mode> --json` and report:

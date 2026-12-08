@@ -29,7 +29,7 @@ from remote_source import (  # noqa: E402
     list_remote_sessions,
     resolve_remote_source,
 )
-from renderer import VALID_STYLES, render_bundle  # noqa: E402
+from renderer import DEFAULT_STYLE, VALID_STYLES, render_bundle  # noqa: E402
 from sanitizer import VALID_MODES, sanitize_session, summarize_session_stats  # noqa: E402
 
 DEFAULT_CONFIG_PATH = Path.home() / ".orca" / "session-share.json"
@@ -71,7 +71,7 @@ def _export_local_bundle(
     session_target: str,
     user_data_dir: str | None,
     mode: str,
-    style: str = "mira",
+    style: str = DEFAULT_STYLE,
     redact: bool,
     keep_last_turn: bool,
     since_clear: bool,
@@ -104,7 +104,7 @@ def _build_sanitized_bundle(
     source: str | None,
     config: dict[str, Any],
     mode: str,
-    style: str = "mira",
+    style: str = DEFAULT_STYLE,
     redact: bool,
     keep_last_turn: bool,
     since_clear: bool,
@@ -285,7 +285,7 @@ def _cmd_list(args: argparse.Namespace) -> int:
 def _cmd_preview(args: argparse.Namespace) -> int:
     cfg = _load_config(Path(args.config))
     mode = args.mode or str(cfg.get("defaultMode") or "clean")
-    style = getattr(args, "style", None) or str(cfg.get("defaultStyle") or "mira")
+    style = getattr(args, "style", None) or str(cfg.get("defaultStyle") or DEFAULT_STYLE)
     slug = generate_slug() if not args.slug else validate_slug(args.slug)
     out_dir = Path(args.out).expanduser().resolve() if args.out else (DEFAULT_PREVIEW_DIR / slug)
     if out_dir.exists():
@@ -336,7 +336,7 @@ def _cmd_publish(args: argparse.Namespace) -> int:
     ledger_path = Path(args.ledger)
     cfg = _load_config(cfg_path)
     mode = args.mode or str(cfg.get("defaultMode") or "clean")
-    style = getattr(args, "style", None) or str(cfg.get("defaultStyle") or "mira")
+    style = getattr(args, "style", None) or str(cfg.get("defaultStyle") or DEFAULT_STYLE)
     publisher_name = args.publisher or str(cfg.get("defaultPublisher") or "local-preview")
     slug = validate_slug(args.slug) if args.slug else generate_slug()
 
@@ -469,7 +469,12 @@ def _cmd_init_config(args: argparse.Namespace) -> int:
     cfg_path = Path(args.config)
     cfg = _load_config(cfg_path)
     if not cfg:
-        cfg = {"defaultPublisher": "local-preview", "defaultMode": "clean", "publishers": {}}
+        cfg = {
+            "defaultPublisher": "local-preview",
+            "defaultMode": "clean",
+            "defaultStyle": DEFAULT_STYLE,
+            "publishers": {},
+        }
     if args.default_publisher:
         cfg["defaultPublisher"] = args.default_publisher
     if args.default_mode:
@@ -519,7 +524,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--session", default="current", help="'current' or session ID / prefix")
         sp.add_argument("--source", default=None, help="'auto', 'local', or remoteSources key/name")
         sp.add_argument("--mode", choices=VALID_MODES, default=None, help="Export detail level")
-        sp.add_argument("--style", choices=VALID_STYLES, default=None, help="Page visual skin ('mira' or 'pixel')")
+        sp.add_argument("--style", choices=VALID_STYLES, default=None, help="Page visual skin ('pixel' default, or 'mira')")
         sp.add_argument("--title", default=None, help="Override page title")
         sp.add_argument("--keep-last-turn", action="store_true", help="Keep trailing user trigger turn")
         sp.add_argument("--since-clear", action="store_true", help="Only include items after last context clear")

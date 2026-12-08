@@ -404,18 +404,23 @@ class TestReaderAndRenderer(unittest.TestCase):
         self.assertIn("Summary", share_lines[0])
         self.assertNotIn("[[orca-visual:", share_lines[0])
         self.assertNotIn("<script>", share_lines[0])
-        self.assertIn('data-default-style="mira"', index_html)
+        self.assertIn('data-default-style="pixel" data-style="pixel"', index_html)
         self.assertIn('id="style-toggle"', index_html)
         self.assertIn('html[data-style="pixel"]', index_html)
+        self.assertIn("--read-px", index_html)
+        self.assertIn("--px-led-head", index_html)
+        self.assertIn(".bm-px-fill", index_html)
         self.assertIn(".icon-pixel", index_html)
         self.assertIn('shape-rendering="crispEdges"', index_html)
+        self.assertIn('visual: \'<svg class="icon-modern"', index_html)
+        self.assertNotIn("msg-user-card::after", index_html)
 
-        # Verify pixel default style + invalid style rejection
-        pixel_dir = self.root / "bundle_pixel"
-        renderer.render_bundle(clean_doc, pixel_dir, mode="clean", style="pixel")
-        pixel_html = (pixel_dir / "index.html").read_text(encoding="utf-8")
-        self.assertIn('data-default-style="pixel" data-style="pixel"', pixel_html)
-        self.assertNotIn("transition: all", pixel_html)
+        # Verify explicit mira style override + invalid style rejection
+        mira_dir = self.root / "bundle_mira"
+        renderer.render_bundle(clean_doc, mira_dir, mode="clean", style="mira")
+        mira_html = (mira_dir / "index.html").read_text(encoding="utf-8")
+        self.assertIn('data-default-style="mira" data-style="mira"', mira_html)
+        self.assertNotIn("transition: all", mira_html)
         with self.assertRaises(ValueError):
             renderer.render_bundle(clean_doc, self.root / "bad_style", mode="clean", style="neon")
 
@@ -516,7 +521,7 @@ class TestReaderAndRenderer(unittest.TestCase):
             "--config", str(cfg_file),
             "--ledger", str(ledger_file),
             "--user-data-dir", str(self.user_data),
-            "publish", "--session", self.sid, "--slug", "TestSlug_123456", "--style", "pixel", "--json",
+            "publish", "--session", self.sid, "--slug", "TestSlug_123456", "--json",
         ])
         self.assertEqual(rc, 0)
         pub_html_path = preview_dir / "TestSlug_123456" / "index.html"
@@ -534,9 +539,13 @@ class TestReaderAndRenderer(unittest.TestCase):
             "--config", str(cfg_file),
             "--ledger", str(ledger_file),
             "--user-data-dir", str(self.user_data),
-            "update", "TestSlug_123456", "--mode", "standard", "--json",
+            "update", "TestSlug_123456", "--mode", "standard", "--style", "mira", "--json",
         ])
         self.assertEqual(rc_upd, 0)
+        upd_html = pub_html_path.read_text(encoding="utf-8")
+        self.assertIn('data-default-style="mira" data-style="mira"', upd_html)
+        ledger_upd = json.loads(ledger_file.read_text(encoding="utf-8"))
+        self.assertEqual(ledger_upd["shares"][0]["style"], "mira")
 
         rc_rev = share_session.main([
             "--config", str(cfg_file),
@@ -634,7 +643,6 @@ class TestReaderAndRenderer(unittest.TestCase):
             source_cfg,
             session_target=self.sid,
             mode="clean",
-            style="pixel",
             redact=True,
             keep_last_turn=False,
             since_clear=False,

@@ -13,7 +13,8 @@ from typing import Any
 from models import AssetRef, ChatItem, SessionDocument, VisualRef
 from sanitizer import compact_tool_input
 
-VALID_STYLES = ("mira", "pixel")
+DEFAULT_STYLE = "pixel"
+VALID_STYLES = ("pixel", "mira")
 
 _VISUAL_TOKEN_RE = re.compile(r"^\[\[orca-visual:(vis-\d+)\]\]$")
 _FENCE_OPEN_RE = re.compile(r"^\s*(`{3,}|~{3,})([^\r\n]*)$")
@@ -108,15 +109,15 @@ html, body {
     document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
   }
   function applyStyle(style) {
-    document.documentElement.setAttribute('data-style', style === 'pixel' ? 'pixel' : 'mira');
+    document.documentElement.setAttribute('data-style', style === 'mira' ? 'mira' : 'pixel');
   }
   try {
     var hash = location.hash || '';
     if (hash.indexOf('theme=dark') !== -1) applyTheme(true);
     else if (hash.indexOf('theme=light') !== -1) applyTheme(false);
     else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) applyTheme(true);
-    if (hash.indexOf('style=pixel') !== -1) applyStyle('pixel');
-    else if (hash.indexOf('style=mira') !== -1) applyStyle('mira');
+    if (hash.indexOf('style=mira') !== -1) applyStyle('mira');
+    else applyStyle('pixel');
   } catch (e) {}
   var vid = (new URLSearchParams(location.search)).get('vid') || '';
   function postHeight() {
@@ -172,10 +173,33 @@ def _is_safe_img_src(url: str) -> bool:
 
 
 _COPY_ICON_SVG = (
-    '<svg class="icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" '
+    '<svg class="icon-copy icon-modern" width="14" height="14" viewBox="0 0 24 24" fill="none" '
     'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
     '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>'
     '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>'
+    '</svg>'
+    '<svg class="icon-copy icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" '
+    'shape-rendering="crispEdges" aria-hidden="true">'
+    '<rect x="6" y="5" width="8" height="2"/>'
+    '<rect x="6" y="7" width="2" height="7"/>'
+    '<rect x="12" y="7" width="2" height="7"/>'
+    '<rect x="8" y="12" width="4" height="2"/>'
+    '<rect x="2" y="2" width="8" height="2"/>'
+    '<rect x="2" y="4" width="2" height="7"/>'
+    '<rect x="2" y="9" width="3" height="2"/>'
+    '</svg>'
+    '<svg class="icon-check icon-modern" width="14" height="14" viewBox="0 0 24 24" fill="none" '
+    'stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<polyline points="20 6 9 17 4 12"></polyline>'
+    '</svg>'
+    '<svg class="icon-check icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" '
+    'shape-rendering="crispEdges" aria-hidden="true">'
+    '<rect x="2" y="8" width="2" height="2"/>'
+    '<rect x="4" y="10" width="2" height="2"/>'
+    '<rect x="6" y="12" width="2" height="2"/>'
+    '<rect x="8" y="10" width="2" height="2"/>'
+    '<rect x="10" y="8" width="2" height="2"/>'
+    '<rect x="12" y="6" width="2" height="2"/>'
     '</svg>'
 )
 
@@ -591,12 +615,22 @@ def _inject_visual_shim(raw_html: str) -> str:
 
 
 _ZOOM_HINT_SVG = (
-    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    '<svg class="icon-modern" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
     'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
     '<circle cx="11" cy="11" r="7"></circle>'
     '<line x1="21" y1="21" x2="16.65" y2="16.65"></line>'
     '<line x1="11" y1="8" x2="11" y2="14"></line>'
     '<line x1="8" y1="11" x2="14" y2="11"></line>'
+    '</svg>'
+    '<svg class="icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" '
+    'shape-rendering="crispEdges" aria-hidden="true">'
+    '<rect x="5" y="2" width="4" height="2"/>'
+    '<rect x="3" y="4" width="2" height="4"/>'
+    '<rect x="9" y="4" width="2" height="4"/>'
+    '<rect x="5" y="8" width="4" height="2"/>'
+    '<rect x="6" y="5" width="2" height="2"/>'
+    '<rect x="10" y="10" width="2" height="2"/>'
+    '<rect x="12" y="12" width="2" height="2"/>'
     '</svg>'
 )
 
@@ -832,7 +866,7 @@ def render_bundle(
     out_dir: str | Path,
     *,
     mode: str = "clean",
-    style: str = "mira",
+    style: str = DEFAULT_STYLE,
 ) -> Path:
     """Write index.html and copied assets/visuals into out_dir."""
     if style not in VALID_STYLES:
@@ -1062,9 +1096,9 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
     document.documentElement.classList.toggle('dark', dark);
     document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
 
-    var defStyle = document.documentElement.getAttribute('data-default-style') || 'mira';
+    var defStyle = document.documentElement.getAttribute('data-default-style') || 'pixel';
     var qStyle = (new URLSearchParams(location.search)).get('style');
-    var styleKey = 'orca-share-style:' + (location.pathname || '/');
+    var styleKey = 'orca-share-style:' + defStyle + ':' + (location.pathname || '/');
     var sStyle = localStorage.getItem(styleKey);
     var resolvedStyle = (qStyle === 'pixel' || qStyle === 'mira')
       ? qStyle
@@ -1176,6 +1210,38 @@ body {{
   0% {{ box-shadow: 0 0 0 0 var(--accent-soft); }}
   28% {{ box-shadow: 0 0 0 4px var(--accent-soft), 0 0 0 1.5px var(--accent); }}
   100% {{ box-shadow: 0 0 0 0 transparent; }}
+}}
+@keyframes px-turn-arrive {{
+  0% {{
+    box-shadow:
+      0 -2px 0 0 var(--px-user-border),
+      0 2px 0 0 var(--px-user-border),
+      -2px 0 0 0 var(--px-user-border),
+      2px 0 0 0 var(--px-user-border),
+      inset 2px 2px 0 0 var(--px-user-hi),
+      inset -2px -2px 0 0 var(--px-user-lo),
+      0 4px 0 0 var(--px-user-drop);
+  }}
+  35% {{
+    box-shadow:
+      0 -2px 0 0 var(--accent),
+      0 2px 0 0 var(--accent),
+      -2px 0 0 0 var(--accent),
+      2px 0 0 0 var(--accent),
+      inset 2px 2px 0 0 var(--accent-soft),
+      inset -2px -2px 0 0 var(--accent-soft),
+      0 4px 0 0 var(--accent);
+  }}
+  100% {{
+    box-shadow:
+      0 -2px 0 0 var(--px-user-border),
+      0 2px 0 0 var(--px-user-border),
+      -2px 0 0 0 var(--px-user-border),
+      2px 0 0 0 var(--px-user-border),
+      inset 2px 2px 0 0 var(--px-user-hi),
+      inset -2px -2px 0 0 var(--px-user-lo),
+      0 4px 0 0 var(--px-user-drop);
+  }}
 }}
 @keyframes nudge-up {{
   0%, 100% {{ transform: translateY(0); }}
@@ -1338,13 +1404,19 @@ html.theme-switching .toc-item {{
   transform: scale(0.95);
 }}
 .icon-pixel {{ display: none; }}
+.style-led {{ display: none; }}
 html[data-style="pixel"] .icon-modern {{ display: none; }}
 html[data-style="pixel"] .icon-pixel {{ display: inline-block; }}
-.share-btn .icon-check.icon-modern,
-html[data-style="pixel"] .share-btn .icon-check.icon-pixel {{ display: none; }}
-.share-btn[data-copied="true"] .icon-share {{ display: none !important; }}
-html:not([data-style="pixel"]) .share-btn[data-copied="true"] .icon-check.icon-modern {{ display: inline-block; }}
-html[data-style="pixel"] .share-btn[data-copied="true"] .icon-check.icon-pixel {{ display: inline-block; }}
+.share-btn .icon-check,
+.copy-btn .icon-check,
+html[data-style="pixel"] .share-btn .icon-check.icon-pixel,
+html[data-style="pixel"] .copy-btn .icon-check.icon-pixel {{ display: none; }}
+.share-btn[data-copied="true"] .icon-share,
+.copy-btn[data-copied="true"] .icon-copy {{ display: none !important; }}
+html:not([data-style="pixel"]) .share-btn[data-copied="true"] .icon-check.icon-modern,
+html:not([data-style="pixel"]) .copy-btn[data-copied="true"] .icon-check.icon-modern {{ display: inline-block; }}
+html[data-style="pixel"] .share-btn[data-copied="true"] .icon-check.icon-pixel,
+html[data-style="pixel"] .copy-btn[data-copied="true"] .icon-check.icon-pixel {{ display: inline-block; }}
 .share-btn[data-copied="true"] {{
   color: var(--accent);
   background: var(--accent-soft);
@@ -1473,7 +1545,7 @@ html.dark .seg-thumb {{
   height: 100%;
   background: linear-gradient(90deg, var(--accent) 0%, var(--accent) 76%, var(--violet) 90%, var(--coral) 100%);
   transform-origin: left center;
-  transform: scaleX(0);
+  transform: scaleX(var(--read-pct, 0));
   opacity: 0;
   transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }}
@@ -2461,32 +2533,65 @@ html.dark .seg-thumb {{
   .top-actions {{ gap: 6px; }}
   .ghost-btn {{ padding: 5px 8px; gap: 5px; }}
   .style-btn {{ width: 32px; padding: 5px; justify-content: center; }}
-  .style-btn .style-label {{ display: none; }}
+  .style-btn .style-label,
+  .style-btn .style-led {{ display: none; }}
   .page-shell {{ padding: 12px 14px 108px; }}
   .doc-header {{ padding: 10px 0 20px; margin-bottom: 20px; }}
   .msg-user-card {{ max-width: 94%; padding: 11px 15px; }}
   .lightbox-nav {{ width: 36px; height: 36px; }}
 }}
-/* Modern Refined Pixel Skin overrides */
+/* Boutique Notched Cartridge Pixel Skin overrides */
 html[data-style="pixel"] {{
-  --px-dot: rgba(27, 29, 30, 0.14);
-  --px-shadow: #16181a;
-  --px-user-shadow: #2a58c0;
-  --shadow-card: 3px 3px 0 rgba(22, 24, 26, 0.18);
-  --shadow-popover: 5px 5px 0 var(--accent);
-  --shadow-mira-offset: 4px 4px 0 var(--accent);
+  --bg: #f6f3eb;
+  --card: #fffdf8;
+  --surface: #ebe6da;
+  --surface-subtle: #f1ede3;
+  --code-head: #ece7db;
+  --px-dot: rgba(44, 49, 58, 0.095);
+  --px-border: #2c313a;
+  --px-border-strong: #181b20;
+  --px-border-soft: #c2bcb0;
+  --px-bevel-hi: rgba(255, 255, 255, 0.85);
+  --px-bevel-lo: rgba(44, 49, 58, 0.11);
+  --px-drop: rgba(44, 49, 58, 0.18);
+  --user-bubble-bg: #e8effc;
+  --px-user-border: #335ec2;
+  --px-user-hi: rgba(255, 255, 255, 0.72);
+  --px-user-lo: rgba(42, 88, 192, 0.13);
+  --px-user-drop: rgba(42, 88, 192, 0.20);
+  --px-rail-cell: rgba(44, 49, 58, 0.14);
+  --px-led-head: #ec6a52;
+  --shadow-card: inset 2px 2px 0 0 var(--px-bevel-hi), 0 3px 0 0 var(--px-drop);
+  --shadow-popover: 4px 4px 0 0 var(--px-drop);
+  --shadow-mira-offset: 4px 4px 0 0 var(--px-user-drop);
 }}
 html.dark[data-style="pixel"] {{
-  --px-dot: rgba(248, 246, 242, 0.11);
-  --px-shadow: rgba(244, 242, 238, 0.28);
-  --px-user-shadow: #6c9bf2;
-  --shadow-card: 3px 3px 0 rgba(0, 0, 0, 0.55);
-  --shadow-popover: 5px 5px 0 var(--accent);
-  --shadow-mira-offset: 4px 4px 0 var(--accent);
+  --bg: #13161c;
+  --card: #1b1f28;
+  --surface: #232834;
+  --surface-subtle: #181c24;
+  --code-head: #202530;
+  --px-dot: rgba(205, 218, 240, 0.07);
+  --px-border: #4a556a;
+  --px-border-strong: #6e7e99;
+  --px-border-soft: #2e3545;
+  --px-bevel-hi: rgba(255, 255, 255, 0.075);
+  --px-bevel-lo: rgba(0, 0, 0, 0.42);
+  --px-drop: rgba(4, 6, 10, 0.62);
+  --user-bubble-bg: #1a253a;
+  --px-user-border: #5585de;
+  --px-user-hi: rgba(145, 185, 255, 0.12);
+  --px-user-lo: rgba(6, 10, 18, 0.45);
+  --px-user-drop: rgba(4, 7, 14, 0.68);
+  --px-rail-cell: rgba(205, 218, 240, 0.14);
+  --px-led-head: #f07b64;
+  --shadow-card: inset 2px 2px 0 0 var(--px-bevel-hi), 0 3px 0 0 var(--px-drop);
+  --shadow-popover: 4px 4px 0 0 var(--px-drop);
+  --shadow-mira-offset: 4px 4px 0 0 var(--px-user-drop);
 }}
 html[data-style="pixel"] body {{
   background-image: conic-gradient(at 2px 2px, transparent 270deg, var(--px-dot) 0);
-  background-size: 24px 24px;
+  background-size: 20px 20px;
 }}
 html[data-style="pixel"] .brand-wordmark,
 html[data-style="pixel"] .doc-meta,
@@ -2505,107 +2610,232 @@ html[data-style="pixel"] .lightbox-counter,
 html[data-style="pixel"] .share-toast {{
   font-family: var(--font-mono);
 }}
+html[data-style="pixel"] .brand-wrap:hover .brand-logo {{
+  transform: translateY(-2px);
+}}
 html[data-style="pixel"] .topbar[data-scrolled="true"] {{
   background: var(--bg);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  border-bottom: 2px solid var(--fg);
+  border-bottom: 2px solid var(--px-border-soft);
 }}
 html[data-style="pixel"] .read-progress {{
-  height: 4px;
+  height: 5px;
   bottom: -2px;
+  background-color: var(--bg);
+  border-top: 1px solid var(--px-border-soft);
+  border-bottom: 1px solid var(--px-border-soft);
+  background-image: repeating-linear-gradient(90deg, var(--px-rail-cell) 0 6px, transparent 6px 8px);
+  background-position: 0 0;
+  background-size: 8px 100%;
+  opacity: 0;
+  transition: opacity 140ms steps(2);
+}}
+html[data-style="pixel"] .topbar[data-scrolled="true"] .read-progress {{
+  opacity: 1;
 }}
 html[data-style="pixel"] .read-progress-bar {{
-  background: repeating-linear-gradient(90deg, var(--accent) 0 6px, transparent 6px 8px);
+  position: relative;
+  height: 100%;
+  width: var(--read-px, 0px);
+  background-color: transparent;
+  background-image: repeating-linear-gradient(90deg, var(--accent) 0 6px, transparent 6px 8px);
+  background-position: 0 0;
+  background-size: 8px 100%;
+  transform: none !important;
+  opacity: 1;
+  overflow: hidden;
+}}
+html[data-style="pixel"] .read-progress-bar::after {{
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 6px;
+  height: 100%;
+  background: var(--px-led-head);
 }}
 html[data-style="pixel"] .ghost-btn {{
+  height: 28px;
+  padding: 0 10px;
+  margin: 2px;
+  border: 0;
   border-radius: 0;
-  border: 2px solid var(--fg);
-  box-shadow: 2px 2px 0 var(--px-shadow);
-  transition: transform 120ms steps(2), box-shadow 120ms steps(2), background-color 120ms steps(2), color 120ms steps(2), border-color 120ms steps(2);
+  background: var(--card);
+  color: var(--fg);
+  box-shadow:
+    0 -2px 0 0 var(--px-border),
+    0 2px 0 0 var(--px-border),
+    -2px 0 0 0 var(--px-border),
+    2px 0 0 0 var(--px-border),
+    inset 2px 2px 0 0 var(--px-bevel-hi),
+    inset -2px -2px 0 0 var(--px-bevel-lo),
+    0 4px 0 0 var(--px-drop);
+  transition: transform 90ms steps(2), box-shadow 90ms steps(2), background-color 120ms steps(2), color 120ms steps(2);
 }}
 html[data-style="pixel"] .ghost-btn:hover {{
-  transform: translate(-1px, -1px);
-  box-shadow: 3px 3px 0 var(--px-shadow);
+  background: var(--surface-subtle);
+  transform: translateY(-1px);
+  box-shadow:
+    0 -2px 0 0 var(--px-border-strong),
+    0 2px 0 0 var(--px-border-strong),
+    -2px 0 0 0 var(--px-border-strong),
+    2px 0 0 0 var(--px-border-strong),
+    inset 2px 2px 0 0 var(--px-bevel-hi),
+    inset -2px -2px 0 0 var(--px-bevel-lo),
+    0 5px 0 0 var(--px-drop);
 }}
 html[data-style="pixel"] .ghost-btn:active,
 html[data-style="pixel"] .ghost-btn.is-pressed {{
-  transform: translate(2px, 2px);
-  box-shadow: 0 0 0 var(--px-shadow);
+  transform: translateY(2px);
+  box-shadow:
+    0 -2px 0 0 var(--px-border-strong),
+    0 2px 0 0 var(--px-border-strong),
+    -2px 0 0 0 var(--px-border-strong),
+    2px 0 0 0 var(--px-border-strong),
+    inset 2px 2px 0 0 var(--px-bevel-lo),
+    inset -2px -2px 0 0 var(--px-bevel-hi);
 }}
 html[data-style="pixel"] .style-btn {{
-  background: var(--accent);
-  color: var(--accent-fg);
-  border-color: var(--fg);
+  background: var(--card);
+  color: var(--fg);
 }}
-html[data-style="pixel"] .style-btn:hover {{
+html[data-style="pixel"] .style-btn .icon-pixel {{
+  color: var(--accent);
+}}
+html[data-style="pixel"] .style-led {{
+  display: inline-block;
+  width: 4px;
+  height: 4px;
   background: var(--accent);
-  color: var(--accent-fg);
-  border-color: var(--fg);
+  flex-shrink: 0;
+}}
+@media (max-width: 640px) {{
+  html[data-style="pixel"] .ghost-btn {{
+    padding: 0 8px;
+  }}
+  html[data-style="pixel"] .style-btn {{
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    justify-content: center;
+  }}
+  html[data-style="pixel"] .style-btn .style-label,
+  html[data-style="pixel"] .style-btn .style-led {{
+    display: none;
+  }}
 }}
 html[data-style="pixel"] .share-btn[data-copied="true"] {{
-  background: var(--accent-soft);
+  background: var(--user-bubble-bg);
   color: var(--accent);
-  border-color: var(--accent);
+  box-shadow:
+    0 -2px 0 0 var(--px-user-border),
+    0 2px 0 0 var(--px-user-border),
+    -2px 0 0 0 var(--px-user-border),
+    2px 0 0 0 var(--px-user-border),
+    inset 2px 2px 0 0 var(--px-user-hi),
+    inset -2px -2px 0 0 var(--px-user-lo),
+    0 4px 0 0 var(--px-user-drop);
 }}
 html[data-style="pixel"] .segmented-theme {{
+  border: 0;
   border-radius: 0;
-  border: 2px solid var(--fg);
-  box-shadow: 2px 2px 0 var(--px-shadow);
+  padding: 2px;
+  margin: 2px;
+  height: 28px;
+  background: var(--surface);
+  box-shadow:
+    0 -2px 0 0 var(--px-border),
+    0 2px 0 0 var(--px-border),
+    -2px 0 0 0 var(--px-border),
+    2px 0 0 0 var(--px-border),
+    inset 2px 2px 0 0 var(--px-bevel-lo),
+    0 4px 0 0 var(--px-drop);
 }}
 html[data-style="pixel"] .seg-thumb,
 html[data-style="pixel"] .seg-opt {{
   border-radius: 0;
+  width: 28px;
+  height: 24px;
 }}
 html[data-style="pixel"] .seg-thumb {{
-  transition: transform 180ms steps(4), background-color 140ms steps(2);
+  box-shadow: inset 2px 2px 0 0 rgba(255, 255, 255, 0.16);
+  transition: transform 160ms steps(4), background-color 140ms steps(2);
+}}
+html.dark[data-style="pixel"] .seg-thumb {{
+  transform: translateX(28px);
+}}
+html[data-style="pixel"] .seg-opt svg,
+html[data-style="pixel"] #theme-light[aria-pressed="true"] svg,
+html[data-style="pixel"] #theme-dark[aria-pressed="true"] svg {{
+  transform: none;
 }}
 html[data-style="pixel"] .doc-header {{
-  border-bottom: 2px solid var(--fg);
+  border-bottom: 0;
+}}
+html[data-style="pixel"] .doc-header::before {{
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--px-border-soft) 0 4px, transparent 4px 10px);
 }}
 html[data-style="pixel"] .doc-header h1 {{
-  text-shadow: 2px 2px 0 var(--accent-soft);
+  text-shadow: none;
   animation-timing-function: steps(4);
 }}
 html[data-style="pixel"] .doc-meta {{
   animation-timing-function: steps(4);
 }}
 html[data-style="pixel"] .doc-header::after {{
+  z-index: 1;
   height: 4px;
-  width: 84px;
+  width: 68px;
   bottom: -2px;
   border-radius: 0;
-  background: linear-gradient(90deg, var(--accent) 0 42%, var(--coral) 42% 72%, var(--violet) 72% 100%);
+  background: linear-gradient(90deg, var(--accent) 0 20px, transparent 20px 24px, var(--coral) 24px 44px, transparent 44px 48px, var(--violet) 48px 68px);
   animation-timing-function: steps(4);
 }}
 html[data-style="pixel"] .mira-accent-chip {{
+  border: 0;
   border-radius: 0;
-  border: 2px solid var(--fg);
-  box-shadow: 2px 2px 0 var(--px-shadow);
+  margin: 2px;
+  padding: 2px 9px;
+  box-shadow:
+    0 -2px 0 0 var(--px-user-border),
+    0 2px 0 0 var(--px-user-border),
+    -2px 0 0 0 var(--px-user-border),
+    2px 0 0 0 var(--px-user-border),
+    inset 2px 2px 0 0 rgba(255, 255, 255, 0.22),
+    0 2px 0 0 var(--px-user-drop);
+}}
+html[data-style="pixel"] .exchange-sep,
+html[data-style="pixel"] .md-prose hr {{
+  border-top: 0;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--px-border-soft) 0 4px, transparent 4px 10px);
 }}
 html[data-style="pixel"] .msg-user-wrap {{
-  gap: 10px;
+  gap: 8px;
 }}
 html[data-style="pixel"] .msg-user-card {{
   position: relative;
+  border: 0;
   border-radius: 0;
-  border: 2px solid var(--fg);
-  box-shadow: 4px 4px 0 var(--px-user-shadow);
-}}
-html[data-style="pixel"] .msg-user-card::after {{
-  content: "";
-  position: absolute;
-  right: 14px;
-  bottom: -6px;
-  width: 6px;
-  height: 6px;
-  background: var(--user-bubble-bg);
-  border-right: 2px solid var(--fg);
-  border-bottom: 2px solid var(--fg);
-  box-shadow: 2px 2px 0 var(--px-user-shadow);
+  margin: 2px 2px 4px;
+  box-shadow:
+    0 -2px 0 0 var(--px-user-border),
+    0 2px 0 0 var(--px-user-border),
+    -2px 0 0 0 var(--px-user-border),
+    2px 0 0 0 var(--px-user-border),
+    inset 2px 2px 0 0 var(--px-user-hi),
+    inset -2px -2px 0 0 var(--px-user-lo),
+    0 4px 0 0 var(--px-user-drop);
 }}
 html[data-style="pixel"] .msg-user-wrap.just-jumped .msg-user-card {{
-  animation: turn-arrive 720ms steps(4);
+  animation: px-turn-arrive 640ms steps(4);
 }}
 html[data-style="pixel"] .code-block,
 html[data-style="pixel"] .table-wrap,
@@ -2614,16 +2844,39 @@ html[data-style="pixel"] .question-card,
 html[data-style="pixel"] .activity-item,
 html[data-style="pixel"] .toc-item {{
   border-radius: 0;
-  border: 2px solid var(--fg);
-  box-shadow: var(--shadow-card);
+  border: 2px solid var(--px-border);
+  box-shadow: inset 2px 2px 0 0 var(--px-bevel-hi), 0 3px 0 0 var(--px-drop);
 }}
 html[data-style="pixel"] .md-alert,
 html[data-style="pixel"] .question-card {{
-  border-left: 4px solid var(--accent);
+  border-left-width: 4px;
+}}
+html[data-style="pixel"] .md-alert-note,
+html[data-style="pixel"] .question-card {{ border-left-color: var(--accent); }}
+html[data-style="pixel"] .md-alert-tip {{ border-left-color: #1f7a53; }}
+html[data-style="pixel"] .md-alert-important {{ border-left-color: var(--violet); }}
+html[data-style="pixel"] .md-alert-warning {{ border-left-color: #d97706; }}
+html[data-style="pixel"] .md-alert-caution {{ border-left-color: var(--coral); }}
+html[data-style="pixel"] .code-head {{
+  border-bottom: 2px solid var(--px-border-soft);
+}}
+html[data-style="pixel"] .code-lang {{
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}}
+html[data-style="pixel"] .code-lang::before {{
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+  flex-shrink: 0;
 }}
 html[data-style="pixel"] .md-prose code {{
   border-radius: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--px-border-soft);
+  box-shadow: inset 0 -1px 0 0 var(--px-bevel-lo);
 }}
 html[data-style="pixel"] .img-tile,
 html[data-style="pixel"] .inline-img,
@@ -2633,68 +2886,147 @@ html[data-style="pixel"] .copy-btn {{
 }}
 html[data-style="pixel"] .img-tile,
 html[data-style="pixel"] .inline-img {{
-  border: 2px solid var(--fg);
-  box-shadow: 3px 3px 0 var(--px-shadow);
+  border: 2px solid var(--px-border-soft);
+  box-shadow: 0 3px 0 0 var(--px-drop);
 }}
 html[data-style="pixel"] .img-tile:hover {{
-  transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 var(--accent);
+  transform: translateY(-2px);
+  border-color: var(--px-border);
+  box-shadow: 0 5px 0 0 var(--px-drop);
+}}
+html[data-style="pixel"] .msg-user-card .img-tile,
+html[data-style="pixel"] .msg-user-card .inline-img {{
+  border: 2px solid var(--px-user-lo);
+  box-shadow: none;
+}}
+html[data-style="pixel"] .msg-user-card .img-tile:hover {{
+  transform: translateY(-2px);
+  border-color: var(--px-user-border);
+  box-shadow: 0 3px 0 0 var(--px-user-drop);
 }}
 html[data-style="pixel"] .visual-card {{
   border-radius: 0;
-  border: 2px solid var(--fg);
-  box-shadow: 5px 5px 0 var(--accent);
+  border: 2px solid var(--px-user-border);
+  box-shadow: 4px 4px 0 0 var(--px-user-drop);
 }}
 html[data-style="pixel"] .visual-card:hover {{
   transform: translate(-1px, -1px);
-  box-shadow: 6px 6px 0 var(--accent);
+  box-shadow: 5px 5px 0 0 var(--px-user-drop);
 }}
 html[data-style="pixel"] .minimap-tick .tick-bar {{
   border-radius: 0;
-  height: 3px;
+  width: 8px;
+  height: 2px;
   transition: width 140ms steps(3), background-color 140ms steps(2), height 140ms steps(2);
 }}
+html[data-style="pixel"] .minimap-tick[data-dist="1"] .tick-bar {{
+  width: 18px;
+}}
+html[data-style="pixel"] .minimap-tick[data-dist="2"] .tick-bar {{
+  width: 12px;
+}}
+html[data-style="pixel"] .minimap-tick[data-dist="3"] .tick-bar {{
+  width: 8px;
+}}
+html[data-style="pixel"] .minimap-tick[data-bookmarked="true"] .tick-bar {{
+  background: var(--coral);
+}}
 html[data-style="pixel"] .minimap-tick[data-dist="0"] .tick-bar {{
+  width: 26px;
   height: 4px;
+  background: var(--accent);
+  box-shadow: 0 2px 0 0 var(--px-user-drop);
 }}
 html[data-style="pixel"] .minimap-popover {{
+  border: 0;
   border-radius: 0;
-  border: 2px solid var(--fg);
-  box-shadow: 5px 5px 0 var(--accent);
+  background: var(--card);
+  box-shadow:
+    0 -2px 0 0 var(--px-border),
+    0 2px 0 0 var(--px-border),
+    -2px 0 0 0 var(--px-border),
+    2px 0 0 0 var(--px-border),
+    inset 2px 2px 0 0 var(--px-bevel-hi),
+    inset -2px -2px 0 0 var(--px-bevel-lo),
+    4px 4px 0 0 var(--px-drop);
   transition: opacity 150ms steps(3), transform 180ms steps(4);
 }}
 html[data-style="pixel"] .minimap-pop-bm {{
   border-radius: 0;
 }}
+html[data-style="pixel"] .minimap-pop-bm[aria-pressed="true"] .bm-px-fill {{
+  opacity: 1;
+}}
 html[data-style="pixel"] .mobile-turn-nav {{
+  right: 14px;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  padding: 2px;
+  gap: 2px;
+  margin: 2px;
+  border: 0;
   border-radius: 0;
-  border: 2px solid var(--fg);
   background: var(--card);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  box-shadow: 4px 4px 0 var(--px-shadow);
+  box-shadow:
+    0 -2px 0 0 var(--px-border),
+    0 2px 0 0 var(--px-border),
+    -2px 0 0 0 var(--px-border),
+    2px 0 0 0 var(--px-border),
+    inset 2px 2px 0 0 var(--px-bevel-hi),
+    inset -2px -2px 0 0 var(--px-bevel-lo),
+    0 4px 0 0 var(--px-drop);
 }}
 html[data-style="pixel"] .mobile-turn-btn {{
+  width: 36px;
+  height: 34px;
   border-radius: 0;
+}}
+html[data-style="pixel"] .mobile-turn-sep {{
+  width: 22px;
+  height: 2px;
+  background: var(--px-border-soft);
 }}
 html[data-style="pixel"] .toc-drawer {{
-  border-left: 2px solid var(--fg);
+  border-left: 2px solid var(--px-border);
 }}
 html[data-style="pixel"] .share-toast {{
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
   border-radius: 0;
-  border: 2px solid var(--accent);
-  box-shadow: 4px 4px 0 var(--accent);
-  transition: opacity 140ms steps(3), transform 180ms steps(4);
+  box-shadow:
+    0 -2px 0 0 var(--px-border-strong),
+    0 2px 0 0 var(--px-border-strong),
+    -2px 0 0 0 var(--px-border-strong),
+    2px 0 0 0 var(--px-border-strong),
+    0 4px 0 0 var(--px-drop);
+  transform: translate3d(-50%, -6px, 0);
+  transition: opacity 120ms steps(2), transform 140ms steps(2);
+}}
+html[data-style="pixel"] .share-toast.open {{
+  transform: translate3d(-50%, 0, 0);
+}}
+html[data-style="pixel"] .share-toast::before {{
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: var(--px-led-head);
+  flex-shrink: 0;
 }}
 html[data-style="pixel"] .lightbox-counter,
 html[data-style="pixel"] .lightbox-close,
-html[data-style="pixel"] .lightbox-nav,
-html[data-style="pixel"] .lightbox img {{
+html[data-style="pixel"] .lightbox-nav {{
   border-radius: 0;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  background: rgba(19, 22, 28, 0.88);
+  box-shadow: inset 2px 2px 0 0 rgba(255, 255, 255, 0.12), 0 3px 0 0 rgba(0, 0, 0, 0.45);
 }}
 html[data-style="pixel"] .lightbox img {{
-  border: 2px solid #ffffff;
-  box-shadow: 6px 6px 0 var(--accent);
+  border-radius: 0;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 6px 0 0 rgba(0, 0, 0, 0.55);
 }}
 html[data-style="pixel"] [data-reveal="done"] {{
   transition: opacity 280ms steps(4), transform 280ms steps(4);
@@ -2729,7 +3061,7 @@ html[data-style="pixel"] .lightbox.open img {{
           <path d="M8.5 14.2c1.2 1.8 4.9 1.9 6.8-.3 1.4-1.6 1.2-4.6-.8-6-1.9-1.3-4.9-.8-6.1 1.1-.8 1.3-.7 3.7.1 5.2Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.6"/>
           <circle cx="14.2" cy="10.2" r="1.1" fill="currentColor"/>
         </svg>
-        <svg class="brand-logo icon-pixel" width="18" height="18" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+        <svg class="brand-logo icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
           <rect x="7" y="1" width="2" height="2"/>
           <rect x="6" y="3" width="2" height="2"/>
           <rect x="4" y="5" width="9" height="2"/>
@@ -2747,14 +3079,21 @@ html[data-style="pixel"] .lightbox.open img {{
       <span class="topbar-doc-title" title="{title}">{title}</span>
     </div>
     <div class="top-actions">
-      <button type="button" class="ghost-btn style-btn" id="style-toggle" aria-label="切换像素风格" aria-pressed="false" title="切换现代 / 像素风格">
-        <svg class="icon-style-grid" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+      <button type="button" class="ghost-btn style-btn" id="style-toggle" aria-label="切换风格" aria-pressed="true" title="切换为现代 Mira 风格">
+        <svg class="icon-modern" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+          <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+        </svg>
+        <svg class="icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
           <rect x="2" y="2" width="4" height="4"/>
           <rect x="10" y="2" width="4" height="4"/>
           <rect x="6" y="6" width="4" height="4"/>
           <rect x="2" y="10" width="4" height="4"/>
           <rect x="10" y="10" width="4" height="4"/>
         </svg>
+        <span class="style-led" aria-hidden="true"></span>
         <span class="style-label">像素</span>
       </button>
       <button type="button" class="ghost-btn share-btn" id="share-btn" data-share-title="{title}" data-share-summary="{share_summary}" aria-label="复制分享链接与简介" title="复制分享链接与简介">
@@ -2763,7 +3102,7 @@ html[data-style="pixel"] .lightbox.open img {{
           <polyline points="16 6 12 2 8 6"></polyline>
           <line x1="12" y1="2" x2="12" y2="15"></line>
         </svg>
-        <svg class="icon-share icon-pixel" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+        <svg class="icon-share icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
           <rect x="7" y="2" width="2" height="8"/>
           <rect x="5" y="4" width="2" height="2"/>
           <rect x="9" y="4" width="2" height="2"/>
@@ -2774,7 +3113,7 @@ html[data-style="pixel"] .lightbox.open img {{
         <svg class="icon-check icon-modern" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="20 6 9 17 4 12"></polyline>
         </svg>
-        <svg class="icon-check icon-pixel" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+        <svg class="icon-check icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
           <rect x="2" y="8" width="2" height="2"/>
           <rect x="4" y="10" width="2" height="2"/>
           <rect x="6" y="12" width="2" height="2"/>
@@ -2790,7 +3129,7 @@ html[data-style="pixel"] .lightbox.open img {{
           <line x1="4" y1="12" x2="14" y2="12"></line>
           <line x1="4" y1="18" x2="18" y2="18"></line>
         </svg>
-        <svg class="icon-pixel" width="15" height="15" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+        <svg class="icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
           <rect x="2" y="3" width="12" height="2"/>
           <rect x="2" y="7" width="8" height="2"/>
           <rect x="2" y="11" width="10" height="2"/>
@@ -2804,29 +3143,40 @@ html[data-style="pixel"] .lightbox.open img {{
             <circle cx="12" cy="12" r="4"></circle>
             <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
           </svg>
-          <svg class="icon-pixel" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
-            <rect x="6" y="6" width="4" height="4"/>
-            <rect x="7" y="1" width="2" height="3"/>
-            <rect x="7" y="12" width="2" height="3"/>
-            <rect x="1" y="7" width="3" height="2"/>
-            <rect x="12" y="7" width="3" height="2"/>
-            <rect x="3" y="3" width="2" height="2"/>
-            <rect x="11" y="3" width="2" height="2"/>
-            <rect x="3" y="11" width="2" height="2"/>
-            <rect x="11" y="11" width="2" height="2"/>
+          <svg class="icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+            <rect x="6" y="5" width="4" height="1"/>
+            <rect x="5" y="6" width="6" height="4"/>
+            <rect x="6" y="10" width="4" height="1"/>
+            <rect x="7" y="1" width="2" height="2"/>
+            <rect x="7" y="13" width="2" height="2"/>
+            <rect x="1" y="7" width="2" height="2"/>
+            <rect x="13" y="7" width="2" height="2"/>
+            <rect x="3" y="3" width="1" height="1"/>
+            <rect x="4" y="4" width="1" height="1"/>
+            <rect x="12" y="3" width="1" height="1"/>
+            <rect x="11" y="4" width="1" height="1"/>
+            <rect x="3" y="12" width="1" height="1"/>
+            <rect x="4" y="11" width="1" height="1"/>
+            <rect x="12" y="12" width="1" height="1"/>
+            <rect x="11" y="11" width="1" height="1"/>
           </svg>
         </button>
         <button type="button" class="seg-opt" id="theme-dark" data-theme-choice="dark" aria-label="深色主题" aria-pressed="false">
           <svg class="icon-modern" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
           </svg>
-          <svg class="icon-pixel" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
-            <rect x="7" y="2" width="4" height="2"/>
-            <rect x="5" y="4" width="3" height="2"/>
-            <rect x="3" y="6" width="3" height="4"/>
-            <rect x="5" y="10" width="3" height="2"/>
-            <rect x="7" y="12" width="5" height="2"/>
-            <rect x="11" y="10" width="3" height="2"/>
+          <svg class="icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+            <rect x="6" y="2" width="3" height="1"/>
+            <rect x="4" y="3" width="4" height="1"/>
+            <rect x="3" y="4" width="4" height="1"/>
+            <rect x="3" y="5" width="3" height="1"/>
+            <rect x="2" y="6" width="3" height="4"/>
+            <rect x="3" y="10" width="3" height="1"/>
+            <rect x="12" y="10" width="1" height="1"/>
+            <rect x="3" y="11" width="4" height="1"/>
+            <rect x="10" y="11" width="3" height="1"/>
+            <rect x="4" y="12" width="8" height="1"/>
+            <rect x="6" y="13" width="4" height="1"/>
           </svg>
         </button>
       </div>
@@ -2890,11 +3240,11 @@ html[data-style="pixel"] .lightbox.open img {{
       <polyline points="18 15 12 9 6 15"></polyline>
     </svg>
     <svg class="icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
-      <rect x="7" y="4" width="2" height="2"/>
-      <rect x="5" y="6" width="2" height="2"/>
-      <rect x="9" y="6" width="2" height="2"/>
-      <rect x="3" y="8" width="2" height="2"/>
-      <rect x="11" y="8" width="2" height="2"/>
+      <rect x="7" y="5" width="2" height="2"/>
+      <rect x="5" y="7" width="2" height="2"/>
+      <rect x="9" y="7" width="2" height="2"/>
+      <rect x="3" y="9" width="2" height="2"/>
+      <rect x="11" y="9" width="2" height="2"/>
     </svg>
   </button>
   <span class="mobile-turn-sep" aria-hidden="true"></span>
@@ -2903,11 +3253,11 @@ html[data-style="pixel"] .lightbox.open img {{
       <polyline points="6 9 12 15 18 9"></polyline>
     </svg>
     <svg class="icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
-      <rect x="3" y="6" width="2" height="2"/>
-      <rect x="11" y="6" width="2" height="2"/>
-      <rect x="5" y="8" width="2" height="2"/>
-      <rect x="9" y="8" width="2" height="2"/>
-      <rect x="7" y="10" width="2" height="2"/>
+      <rect x="3" y="5" width="2" height="2"/>
+      <rect x="11" y="5" width="2" height="2"/>
+      <rect x="5" y="7" width="2" height="2"/>
+      <rect x="9" y="7" width="2" height="2"/>
+      <rect x="7" y="9" width="2" height="2"/>
     </svg>
   </button>
 </div>
@@ -2989,7 +3339,7 @@ html[data-style="pixel"] .lightbox.open img {{
   }}
 
   function isDark() {{ return document.documentElement.classList.contains('dark'); }}
-  function getStyle() {{ return document.documentElement.getAttribute('data-style') === 'pixel' ? 'pixel' : 'mira'; }}
+  function getStyle() {{ return document.documentElement.getAttribute('data-style') === 'mira' ? 'mira' : 'pixel'; }}
   function syncVisualThemes() {{
     var scheme = isDark() ? 'dark' : 'light';
     var style = getStyle();
@@ -3002,7 +3352,8 @@ html[data-style="pixel"] .lightbox.open img {{
   }}
 
   var styleToggleBtn = document.getElementById('style-toggle');
-  var styleKey = 'orca-share-style:' + (location.pathname || '/');
+  var defStyle = document.documentElement.getAttribute('data-default-style') || 'pixel';
+  var styleKey = 'orca-share-style:' + defStyle + ':' + (location.pathname || '/');
   function updateStyleControl() {{
     if (!styleToggleBtn) return;
     var isPx = getStyle() === 'pixel';
@@ -3066,10 +3417,10 @@ html[data-style="pixel"] .lightbox.open img {{
   var popBm = document.getElementById('minimap-pop-bm');
 
   var FOOTER_ICONS = {{
-    visual: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7" rx="1"/><rect x="12" y="6" width="3" height="11" rx="1"/><rect x="17" y="13" width="3" height="4" rx="1"/></svg>',
-    image: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/></svg>',
-    code: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
-    turn: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></svg>'
+    visual: '<svg class="icon-modern" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7" rx="1"/><rect x="12" y="6" width="3" height="11" rx="1"/><rect x="17" y="13" width="3" height="4" rx="1"/></svg><svg class="icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges"><rect x="2" y="2" width="2" height="12"/><rect x="2" y="12" width="12" height="2"/><rect x="5" y="7" width="2" height="4"/><rect x="8" y="4" width="2" height="7"/><rect x="11" y="9" width="2" height="2"/></svg>',
+    image: '<svg class="icon-modern" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/></svg><svg class="icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges"><rect x="2" y="3" width="12" height="2"/><rect x="2" y="11" width="12" height="2"/><rect x="2" y="5" width="2" height="6"/><rect x="12" y="5" width="2" height="6"/><rect x="5" y="6" width="2" height="2"/><rect x="7" y="8" width="2" height="2"/><rect x="9" y="7" width="2" height="3"/></svg>',
+    code: '<svg class="icon-modern" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg><svg class="icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges"><rect x="5" y="4" width="2" height="2"/><rect x="3" y="6" width="2" height="4"/><rect x="5" y="10" width="2" height="2"/><rect x="9" y="4" width="2" height="2"/><rect x="11" y="6" width="2" height="4"/><rect x="9" y="10" width="2" height="2"/></svg>',
+    turn: '<svg class="icon-modern" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></svg><svg class="icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges"><rect x="2" y="3" width="12" height="2"/><rect x="2" y="5" width="2" height="6"/><rect x="12" y="5" width="2" height="6"/><rect x="2" y="11" width="4" height="2"/><rect x="7" y="11" width="7" height="2"/><rect x="4" y="13" width="2" height="2"/><rect x="6" y="7" width="4" height="2"/></svg>'
   }};
 
   var bmKey = 'orca-share-bm:' + (location.pathname || '/');
@@ -3331,7 +3682,13 @@ html[data-style="pixel"] .lightbox.open img {{
     topbar.setAttribute('data-scrolled', y > 24 ? 'true' : 'false');
     var docH = document.documentElement.scrollHeight - window.innerHeight;
     var pct = docH > 0 ? Math.min(1, Math.max(0, y / docH)) : 0;
+    progressBar.style.setProperty('--read-pct', pct.toFixed(4));
     progressBar.style.transform = 'scaleX(' + pct.toFixed(4) + ')';
+    var trackW = (progressBar.parentElement && progressBar.parentElement.clientWidth) || window.innerWidth || 0;
+    var totalCells = Math.max(1, Math.ceil(trackW / 8));
+    var litCells = pct <= 0.001 ? 0 : (pct >= 0.995 ? totalCells : Math.max(1, Math.round(pct * totalCells)));
+    var pxWidth = litCells > 0 ? Math.min(trackW, litCells * 8 - 2) : 0;
+    progressBar.style.setProperty('--read-px', pxWidth + 'px');
 
     if (turnSections.length && ticks.length) {{
       var foundIdx = 0;
@@ -3351,7 +3708,12 @@ html[data-style="pixel"] .lightbox.open img {{
     flushVisibleReveals(null);
   }}
   updateScrollState();
-  window.addEventListener('resize', updateMobileTurnNav, {{ passive: true }});
+  window.addEventListener('resize', function () {{
+    if (!rafPending) {{
+      rafPending = true;
+      window.requestAnimationFrame(updateScrollState);
+    }}
+  }}, {{ passive: true }});
   window.addEventListener('scroll', function () {{
     if (!rafPending) {{
       rafPending = true;
@@ -3373,9 +3735,6 @@ html[data-style="pixel"] .lightbox.open img {{
   }}
 
   // Clipboard helpers + Share link & summary + Code copy buttons
-  var COPY_ICON_HTML = '<svg class="icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
-  var CHECK_ICON_HTML = '<svg class="icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
-
   function fallbackCopyText(text) {{
     try {{
       var ta = document.createElement('textarea');
@@ -3422,7 +3781,6 @@ html[data-style="pixel"] .lightbox.open img {{
     try {{
       var u = new URL(window.location.href);
       u.hash = '';
-      var defStyle = document.documentElement.getAttribute('data-default-style') || 'mira';
       var curStyle = getStyle();
       if (curStyle !== defStyle) u.searchParams.set('style', curStyle);
       else u.searchParams.delete('style');
@@ -3468,14 +3826,10 @@ html[data-style="pixel"] .lightbox.open img {{
     copyTextReliable(text).then(function (ok) {{
       if (!ok) return;
       var span = btn.querySelector('span');
-      var svg = btn.querySelector('svg');
-      if (svg) svg.outerHTML = CHECK_ICON_HTML;
       if (span) span.textContent = '已复制';
       btn.setAttribute('data-copied', 'true');
       clearTimeout(btn._copyTimer);
       btn._copyTimer = setTimeout(function () {{
-        var curSvg = btn.querySelector('svg');
-        if (curSvg) curSvg.outerHTML = COPY_ICON_HTML;
         if (span) span.textContent = '复制';
         btn.removeAttribute('data-copied');
       }}, 1500);
