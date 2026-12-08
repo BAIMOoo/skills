@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from models import AssetRef, ChatItem, SessionDocument, VisualRef
+from pixel_fonts import build_font_face_css
 from sanitizer import compact_tool_input
 
 DEFAULT_STYLE = "pixel"
@@ -1068,6 +1069,7 @@ def render_bundle(
         doc_meta_tail=_esc(doc_meta_tail),
         share_summary=_esc(share_summary),
         default_style=_esc(style),
+        pixel_font_css=build_font_face_css(),
         turn_count=user_turn_idx,
         updated_at=_esc(updated_str),
         toc_items=toc_html,
@@ -1108,6 +1110,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
 }})();
 </script>
 <style>
+{pixel_font_css}
 :root {{
   --bg: #f8f6f2;
   --dot-color: rgba(27, 29, 30, 0.11);
@@ -1267,6 +1270,64 @@ body {{
 @keyframes lb-slide-right {{
   from {{ opacity: 0; transform: translateX(18px); }}
   to {{ opacity: 1; transform: translateX(0); }}
+}}
+::view-transition-old(root),
+::view-transition-new(root) {{
+  animation: none;
+  mix-blend-mode: normal;
+}}
+::view-transition-old(root) {{ z-index: 1; }}
+::view-transition-new(root) {{ z-index: 2; }}
+html[data-vt-dir="to-pixel"]::view-transition-new(root) {{
+  animation: vt-pixel-wipe 340ms steps(7, end) both;
+}}
+html[data-vt-dir="to-mira"]::view-transition-new(root) {{
+  animation: vt-mira-bloom 460ms var(--ease-out-expo) both;
+}}
+@keyframes vt-pixel-wipe {{
+  from {{ clip-path: inset(var(--vt-top, 0px) var(--vt-right, 0px) var(--vt-bottom, 0px) var(--vt-left, 0px)); }}
+  to {{ clip-path: inset(0px 0px 0px 0px); }}
+}}
+@keyframes vt-mira-bloom {{
+  from {{ clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%)); }}
+  to {{ clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 50%)); }}
+}}
+.style-curtain {{
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  opacity: 0;
+}}
+.style-curtain[data-active="to-pixel"] {{
+  background-color: color-mix(in srgb, var(--bg) 72%, transparent);
+  background-image: conic-gradient(at 4px 4px, transparent 270deg, color-mix(in srgb, var(--accent) 26%, transparent) 0);
+  background-size: 16px 16px;
+  animation: curtain-pixel-flash 260ms steps(4) both;
+}}
+.style-curtain[data-active="to-mira"] {{
+  background: color-mix(in srgb, var(--bg) 68%, transparent);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: curtain-mira-fade 280ms var(--ease-smooth) both;
+}}
+@keyframes curtain-pixel-flash {{
+  0% {{ opacity: 0; }}
+  35% {{ opacity: 1; }}
+  100% {{ opacity: 0; }}
+}}
+@keyframes curtain-mira-fade {{
+  0% {{ opacity: 0; }}
+  38% {{ opacity: 0.92; }}
+  100% {{ opacity: 0; }}
+}}
+@keyframes style-icon-flip {{
+  0% {{ transform: scale(1); }}
+  45% {{ transform: scale(0.78); }}
+  100% {{ transform: scale(1); }}
+}}
+.style-btn.is-flipping svg {{
+  animation: style-icon-flip 220ms steps(3);
 }}
 
 html.theme-switching body,
@@ -2561,6 +2622,8 @@ html[data-style="pixel"] {{
   --px-user-drop: rgba(42, 88, 192, 0.20);
   --px-rail-cell: rgba(44, 49, 58, 0.14);
   --px-led-head: #ec6a52;
+  --px-font-display: "OrcaPixelDisplay", var(--font-sans);
+  --px-font-ui: "OrcaPixelUI", var(--font-mono);
   --shadow-card: inset 2px 2px 0 0 var(--px-bevel-hi), 0 3px 0 0 var(--px-drop);
   --shadow-popover: 4px 4px 0 0 var(--px-drop);
   --shadow-mira-offset: 4px 4px 0 0 var(--px-user-drop);
@@ -2593,22 +2656,42 @@ html[data-style="pixel"] body {{
   background-image: conic-gradient(at 2px 2px, transparent 270deg, var(--px-dot) 0);
   background-size: 20px 20px;
 }}
-html[data-style="pixel"] .brand-wordmark,
-html[data-style="pixel"] .doc-meta,
-html[data-style="pixel"] .mira-accent-chip,
 html[data-style="pixel"] .ghost-btn,
-html[data-style="pixel"] .msg-user-time,
-html[data-style="pixel"] .msg-asst-meta,
+html[data-style="pixel"] .share-toast {{
+  font-family: var(--font-mono);
+}}
+html[data-style="pixel"] .topbar-doc-title,
+html[data-style="pixel"] .minimap-pop-title,
+html[data-style="pixel"] .visual-title {{
+  font-family: var(--px-font-display);
+}}
 html[data-style="pixel"] .md-prose h1,
 html[data-style="pixel"] .md-prose h2,
-html[data-style="pixel"] .md-prose h3,
+html[data-style="pixel"] .md-prose h3 {{
+  font-family: var(--px-font-display);
+  letter-spacing: 0;
+}}
+html[data-style="pixel"] .doc-meta,
+html[data-style="pixel"] .msg-user-time,
+html[data-style="pixel"] .msg-asst-meta,
+html[data-style="pixel"] .asst-name,
+html[data-style="pixel"] .asst-provider,
+html[data-style="pixel"] .turn-time,
 html[data-style="pixel"] .toc-num,
 html[data-style="pixel"] .toc-meta,
 html[data-style="pixel"] .minimap-pop-foot,
+html[data-style="pixel"] .code-lang,
 html[data-style="pixel"] .doc-footer,
 html[data-style="pixel"] .lightbox-counter,
-html[data-style="pixel"] .share-toast {{
-  font-family: var(--font-mono);
+html[data-style="pixel"] .act-exit {{
+  font-family: var(--px-font-ui);
+  font-synthesis: none;
+}}
+html[data-style="pixel"] .brand-wordmark {{
+  font-family: var(--px-font-ui);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  font-synthesis: none;
 }}
 html[data-style="pixel"] .brand-wrap:hover .brand-logo {{
   transform: translateY(-2px);
@@ -2783,6 +2866,10 @@ html[data-style="pixel"] .doc-header::before {{
   background: repeating-linear-gradient(90deg, var(--px-border-soft) 0 4px, transparent 4px 10px);
 }}
 html[data-style="pixel"] .doc-header h1 {{
+  font-family: var(--px-font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.24;
   text-shadow: none;
   animation-timing-function: steps(4);
 }}
@@ -2799,6 +2886,10 @@ html[data-style="pixel"] .doc-header::after {{
   animation-timing-function: steps(4);
 }}
 html[data-style="pixel"] .mira-accent-chip {{
+  font-family: var(--px-font-ui);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  font-synthesis: none;
   border: 0;
   border-radius: 0;
   margin: 2px;
@@ -3279,6 +3370,7 @@ html[data-style="pixel"] .lightbox.open img {{
 </div>
 
 <div class="share-toast" id="share-toast" role="status" aria-live="polite"></div>
+<div class="style-curtain" id="style-curtain" aria-hidden="true"></div>
 <label class="haptic-offscreen" id="orca-haptic-label" for="orca-haptic-sw" aria-hidden="true">
   <input type="checkbox" switch id="orca-haptic-sw" tabindex="-1" aria-hidden="true" />
 </label>
@@ -3368,19 +3460,118 @@ html[data-style="pixel"] .lightbox.open img {{
       document.documentElement.classList.remove('theme-switching');
     }}, 260);
   }}
-  function setPageStyle(nextStyle) {{
-    var normalized = nextStyle === 'pixel' ? 'pixel' : 'mira';
-    flashThemeTransition();
+  var activeStyleVt = null;
+  var styleCurtain = document.getElementById('style-curtain');
+  var curtainSwapTimer = null;
+  var curtainEndTimer = null;
+  function applyStyleDom(normalized) {{
     document.documentElement.setAttribute('data-style', normalized);
     try {{ localStorage.setItem(styleKey, normalized); }} catch (e) {{}}
     updateStyleControl();
     syncVisualThemes();
+    if (typeof updateScrollState === 'function' && topbar && progressBar) {{
+      updateScrollState();
+    }}
+  }}
+  function clearCurtainTimers() {{
+    if (curtainSwapTimer) {{ clearTimeout(curtainSwapTimer); curtainSwapTimer = null; }}
+    if (curtainEndTimer) {{ clearTimeout(curtainEndTimer); curtainEndTimer = null; }}
+  }}
+  function setPageStyle(nextStyle, originEl) {{
+    var normalized = nextStyle === 'pixel' ? 'pixel' : 'mira';
+    if (normalized === getStyle()) return;
+    var dir = normalized === 'pixel' ? 'to-pixel' : 'to-mira';
+    triggerPulseClass(styleToggleBtn, 'is-flipping', 240);
+
+    if (prefersReduced) {{
+      clearCurtainTimers();
+      if (styleCurtain) styleCurtain.removeAttribute('data-active');
+      applyStyleDom(normalized);
+      return;
+    }}
+
+    if (typeof document.startViewTransition === 'function') {{
+      clearCurtainTimers();
+      if (styleCurtain) styleCurtain.removeAttribute('data-active');
+      if (activeStyleVt) {{
+        try {{ activeStyleVt.skipTransition(); }} catch (e) {{}}
+        activeStyleVt = null;
+      }}
+      var vw = window.innerWidth || document.documentElement.clientWidth || 1280;
+      var vh = window.innerHeight || document.documentElement.clientHeight || 800;
+      var cx = Math.round(vw / 2);
+      var cy = Math.round(vh / 2);
+      var topPx = cy;
+      var rightPx = Math.round(vw / 2);
+      var bottomPx = Math.round(vh / 2);
+      var leftPx = cx;
+      if (originEl && originEl.getBoundingClientRect) {{
+        var r = originEl.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) {{
+          cx = Math.round(r.left + r.width / 2);
+          cy = Math.round(r.top + r.height / 2);
+          topPx = Math.max(0, Math.round(r.top));
+          rightPx = Math.max(0, Math.round(vw - r.right));
+          bottomPx = Math.max(0, Math.round(vh - r.bottom));
+          leftPx = Math.max(0, Math.round(r.left));
+        }}
+      }}
+      var maxR = Math.ceil(Math.hypot(Math.max(cx, vw - cx), Math.max(cy, vh - cy)));
+      var rootEl = document.documentElement;
+      rootEl.style.setProperty('--vt-x', cx + 'px');
+      rootEl.style.setProperty('--vt-y', cy + 'px');
+      rootEl.style.setProperty('--vt-r', maxR + 'px');
+      rootEl.style.setProperty('--vt-top', topPx + 'px');
+      rootEl.style.setProperty('--vt-right', rightPx + 'px');
+      rootEl.style.setProperty('--vt-bottom', bottomPx + 'px');
+      rootEl.style.setProperty('--vt-left', leftPx + 'px');
+      rootEl.setAttribute('data-vt-dir', dir);
+
+      try {{
+        var vt = document.startViewTransition(function () {{
+          applyStyleDom(normalized);
+        }});
+        activeStyleVt = vt;
+        if (vt.ready && vt.ready.catch) vt.ready.catch(function () {{}});
+        if (vt.finished) {{
+          vt.finished.catch(function () {{}}).then(function () {{
+            if (activeStyleVt === vt) {{
+              activeStyleVt = null;
+              rootEl.removeAttribute('data-vt-dir');
+            }}
+          }});
+        }}
+        return;
+      }} catch (e) {{
+        rootEl.removeAttribute('data-vt-dir');
+      }}
+    }}
+
+    if (styleCurtain) {{
+      clearCurtainTimers();
+      styleCurtain.removeAttribute('data-active');
+      void styleCurtain.offsetWidth;
+      styleCurtain.setAttribute('data-active', dir);
+      curtainSwapTimer = setTimeout(function () {{
+        curtainSwapTimer = null;
+        flashThemeTransition();
+        applyStyleDom(normalized);
+      }}, 95);
+      curtainEndTimer = setTimeout(function () {{
+        curtainEndTimer = null;
+        styleCurtain.removeAttribute('data-active');
+      }}, 280);
+      return;
+    }}
+
+    flashThemeTransition();
+    applyStyleDom(normalized);
   }}
   updateStyleControl();
   if (styleToggleBtn) {{
     styleToggleBtn.addEventListener('click', function () {{
       triggerHaptic(10, styleToggleBtn);
-      setPageStyle(getStyle() === 'pixel' ? 'mira' : 'pixel');
+      setPageStyle(getStyle() === 'pixel' ? 'mira' : 'pixel', styleToggleBtn);
     }});
   }}
 

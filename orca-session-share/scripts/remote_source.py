@@ -13,7 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 META_FILENAME = "__orca_share_meta.json"
-MODULE_NAMES = ("models.py", "orca_reader.py", "sanitizer.py", "renderer.py")
+MODULE_NAMES = ("models.py", "orca_reader.py", "sanitizer.py", "pixel_fonts.py", "renderer.py")
 
 _REMOTE_BOOTSTRAP = "\n".join(
     [

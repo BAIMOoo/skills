@@ -12,7 +12,7 @@
 | [code-review-loop](code-review-loop/SKILL.md) | 按轮次修复、验证和复审，直至 Standards 与 Spec 均无待修复项。依赖 Matt Pocock 的 [mattpocock-skills:code-review](https://github.com/mattpocock/skills/blob/main/skills/engineering/code-review/SKILL.md) |
 | [doc-concise](doc-concise/SKILL.md) | 精简现有教程、配置说明和知识文档，在保留关键信息与可操作性的基础上消除重复、理顺结构 |
 | [first-principles-review](first-principles-review/SKILL.md) | 复核已有分析与结论，区分事实、推断、假设和未知，识别幻觉与推理错误 |
-| [orca-session-share](orca-session-share/SKILL.md) | 导出并分享 Orca 会话（Native Chat / Bot / CLI / 配对远端主机）为默认像素风格（支持实时切换现代风）、自带脱敏、截图灯箱、内嵌可视化与缩略目录的静态网页链接 |
+| [orca-session-share](orca-session-share/SKILL.md) | 导出并分享 Orca 会话（Native Chat / Bot / CLI / 配对远端主机）为默认像素风格（内置像素字体、支持动效切换现代风）、自带脱敏、截图灯箱、内嵌可视化与缩略目录的静态网页链接 |
 | [skills-manager](skills-manager/SKILL.md) | 用一份真身统一管理多个客户端的用户级技能库（Windows 用 Junction，macOS 用 symlink），含巡检与收编脚本 |
 
 ### 来源与依赖说明
