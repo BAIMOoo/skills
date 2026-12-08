@@ -1271,6 +1271,28 @@ body {{
   from {{ opacity: 0; transform: translateX(18px); }}
   to {{ opacity: 1; transform: translateX(0); }}
 }}
+@property --vt-p {{
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}}
+.vt-wave {{
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 95;
+}}
+html[data-vt-wave="on"] .vt-wave {{
+  display: block;
+  view-transition-name: vt-wave;
+}}
+html[data-vt-wave="fallback"] .vt-wave {{
+  display: block;
+}}
 ::view-transition-old(root),
 ::view-transition-new(root) {{
   animation: none;
@@ -1278,48 +1300,50 @@ body {{
 }}
 ::view-transition-old(root) {{ z-index: 1; }}
 ::view-transition-new(root) {{ z-index: 2; }}
+::view-transition-group(vt-wave) {{
+  z-index: 10;
+  animation: none;
+  pointer-events: none;
+}}
+::view-transition-old(vt-wave) {{ display: none; }}
+::view-transition-new(vt-wave) {{
+  animation: none;
+  mix-blend-mode: normal;
+}}
+@keyframes vt-root-reveal {{
+  from {{ clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%)); }}
+  to {{ clip-path: circle(calc(var(--vt-r, 150vmax) * 1.18) at var(--vt-x, 50%) var(--vt-y, 50%)); }}
+}}
+@keyframes vt-wave-sweep {{
+  from {{ --vt-p: 0; opacity: 1; }}
+  86% {{ opacity: 1; }}
+  to {{ --vt-p: 1.18; opacity: 0; }}
+}}
 html[data-vt-dir="to-pixel"]::view-transition-new(root) {{
-  animation: vt-pixel-wipe 340ms steps(7, end) both;
+  animation: vt-root-reveal 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}}
+html[data-vt-dir="to-pixel"]::view-transition-new(vt-wave) {{
+  animation: vt-wave-sweep 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  -webkit-mask-image: radial-gradient(circle at var(--vt-x, 50%) var(--vt-y, 50%), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 108px), rgba(0, 0, 0, 0.58) calc(var(--vt-p) * var(--vt-r, 150vmax) - 56px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) - 20px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) + 14px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) + 28px));
+  mask-image: radial-gradient(circle at var(--vt-x, 50%) var(--vt-y, 50%), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 108px), rgba(0, 0, 0, 0.58) calc(var(--vt-p) * var(--vt-r, 150vmax) - 56px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) - 20px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) + 14px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) + 28px));
 }}
 html[data-vt-dir="to-mira"]::view-transition-new(root) {{
-  animation: vt-mira-bloom 460ms var(--ease-out-expo) both;
+  animation: vt-root-reveal 700ms var(--ease-out-expo) both;
 }}
-@keyframes vt-pixel-wipe {{
-  from {{ clip-path: inset(var(--vt-top, 0px) var(--vt-right, 0px) var(--vt-bottom, 0px) var(--vt-left, 0px)); }}
-  to {{ clip-path: inset(0px 0px 0px 0px); }}
+html[data-vt-dir="to-mira"]::view-transition-new(vt-wave) {{
+  animation: vt-wave-sweep 700ms var(--ease-out-expo) both;
+  -webkit-mask-image: radial-gradient(circle at var(--vt-x, 50%) var(--vt-y, 50%), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 96px), rgba(0, 0, 0, 0.42) calc(var(--vt-p) * var(--vt-r, 150vmax) - 34px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) - 6px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) + 4px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) + 18px));
+  mask-image: radial-gradient(circle at var(--vt-x, 50%) var(--vt-y, 50%), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 96px), rgba(0, 0, 0, 0.42) calc(var(--vt-p) * var(--vt-r, 150vmax) - 34px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) - 6px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) + 4px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) + 18px));
 }}
-@keyframes vt-mira-bloom {{
-  from {{ clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%)); }}
-  to {{ clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 50%)); }}
+html[data-vt-dir="to-dark"]::view-transition-new(root),
+html[data-vt-dir="to-light"]::view-transition-new(root) {{
+  animation: vt-root-reveal 580ms var(--ease-smooth) both;
 }}
-.style-curtain {{
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  pointer-events: none;
-  opacity: 0;
-}}
-.style-curtain[data-active="to-pixel"] {{
-  background-color: color-mix(in srgb, var(--bg) 72%, transparent);
-  background-image: conic-gradient(at 4px 4px, transparent 270deg, color-mix(in srgb, var(--accent) 26%, transparent) 0);
-  background-size: 16px 16px;
-  animation: curtain-pixel-flash 260ms steps(4) both;
-}}
-.style-curtain[data-active="to-mira"] {{
-  background: color-mix(in srgb, var(--bg) 68%, transparent);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  animation: curtain-mira-fade 280ms var(--ease-smooth) both;
-}}
-@keyframes curtain-pixel-flash {{
-  0% {{ opacity: 0; }}
-  35% {{ opacity: 1; }}
-  100% {{ opacity: 0; }}
-}}
-@keyframes curtain-mira-fade {{
-  0% {{ opacity: 0; }}
-  38% {{ opacity: 0.92; }}
-  100% {{ opacity: 0; }}
+html[data-vt-dir="to-dark"]::view-transition-new(vt-wave),
+html[data-vt-dir="to-light"]::view-transition-new(vt-wave) {{
+  animation: vt-wave-sweep 580ms var(--ease-smooth) both;
+  -webkit-mask-image: radial-gradient(circle at var(--vt-x, 50%) var(--vt-y, 50%), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 44px), rgba(0, 0, 0, 0.65) calc(var(--vt-p) * var(--vt-r, 150vmax) - 6px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) + 12px));
+  mask-image: radial-gradient(circle at var(--vt-x, 50%) var(--vt-y, 50%), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 44px), rgba(0, 0, 0, 0.65) calc(var(--vt-p) * var(--vt-r, 150vmax) - 6px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) + 12px));
 }}
 @keyframes style-icon-flip {{
   0% {{ transform: scale(1); }}
@@ -1327,6 +1351,9 @@ html[data-vt-dir="to-mira"]::view-transition-new(root) {{
   100% {{ transform: scale(1); }}
 }}
 .style-btn.is-flipping svg {{
+  animation: style-icon-flip 260ms var(--ease-spring);
+}}
+html[data-style="pixel"] .style-btn.is-flipping svg {{
   animation: style-icon-flip 220ms steps(3);
 }}
 
@@ -3370,7 +3397,7 @@ html[data-style="pixel"] .lightbox.open img {{
 </div>
 
 <div class="share-toast" id="share-toast" role="status" aria-live="polite"></div>
-<div class="style-curtain" id="style-curtain" aria-hidden="true"></div>
+<canvas class="vt-wave" id="vt-wave" aria-hidden="true"></canvas>
 <label class="haptic-offscreen" id="orca-haptic-label" for="orca-haptic-sw" aria-hidden="true">
   <input type="checkbox" switch id="orca-haptic-sw" tabindex="-1" aria-hidden="true" />
 </label>
@@ -3451,6 +3478,8 @@ html[data-style="pixel"] .lightbox.open img {{
     var isPx = getStyle() === 'pixel';
     styleToggleBtn.setAttribute('aria-pressed', isPx ? 'true' : 'false');
     styleToggleBtn.setAttribute('title', isPx ? '切换为现代 Mira 风格' : '切换为像素风格');
+    var lbl = styleToggleBtn.querySelector('.style-label');
+    if (lbl) lbl.textContent = isPx ? '像素' : '现代';
   }}
   var themeSwitchTimer = null;
   function flashThemeTransition() {{
@@ -3460,112 +3489,280 @@ html[data-style="pixel"] .lightbox.open img {{
       document.documentElement.classList.remove('theme-switching');
     }}, 260);
   }}
-  var activeStyleVt = null;
-  var styleCurtain = document.getElementById('style-curtain');
-  var curtainSwapTimer = null;
-  var curtainEndTimer = null;
-  function applyStyleDom(normalized) {{
-    document.documentElement.setAttribute('data-style', normalized);
-    try {{ localStorage.setItem(styleKey, normalized); }} catch (e) {{}}
-    updateStyleControl();
-    syncVisualThemes();
-    if (typeof updateScrollState === 'function' && topbar && progressBar) {{
-      updateScrollState();
+  var vtCanvas = document.getElementById('vt-wave');
+  var activeVt = null;
+  var fallbackRaf = null;
+  var offWaveCanvas = null;
+
+  function clearWaveCanvas() {{
+    if (!vtCanvas) return;
+    var ctx = vtCanvas.getContext('2d');
+    if (ctx) {{
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, vtCanvas.width, vtCanvas.height);
     }}
   }}
-  function clearCurtainTimers() {{
-    if (curtainSwapTimer) {{ clearTimeout(curtainSwapTimer); curtainSwapTimer = null; }}
-    if (curtainEndTimer) {{ clearTimeout(curtainEndTimer); curtainEndTimer = null; }}
-  }}
-  function setPageStyle(nextStyle, originEl) {{
-    var normalized = nextStyle === 'pixel' ? 'pixel' : 'mira';
-    if (normalized === getStyle()) return;
-    var dir = normalized === 'pixel' ? 'to-pixel' : 'to-mira';
-    triggerPulseClass(styleToggleBtn, 'is-flipping', 240);
 
-    if (prefersReduced) {{
-      clearCurtainTimers();
-      if (styleCurtain) styleCurtain.removeAttribute('data-active');
-      applyStyleDom(normalized);
+  function cancelFallbackWave() {{
+    if (fallbackRaf) {{
+      window.cancelAnimationFrame(fallbackRaf);
+      fallbackRaf = null;
+    }}
+    document.documentElement.removeAttribute('data-vt-wave');
+    document.documentElement.removeAttribute('data-vt-dir');
+    clearWaveCanvas();
+  }}
+
+  function renderWavePatternTo(canvas, dir, cx, cy, vw, vh, dpr, targetDark) {{
+    canvas.width = Math.max(1, Math.round(vw * dpr));
+    canvas.height = Math.max(1, Math.round(vh * dpr));
+    var ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, vw, vh);
+
+    if (dir === 'to-pixel') {{
+      var pitch = vw <= 640 ? 10 : 12;
+      var cols = Math.ceil(vw / pitch);
+      var rows = Math.ceil(vh / pitch);
+      var bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+      var pal = targetDark
+        ? ['#6c9bf2', '#f07b64', '#9d85f2', '#1b1f28', '#f4f2ee', '#93bbff']
+        : ['#2a58c0', '#ec6a52', '#7c5ce0', '#fffdf8', '#6c9bf2', '#2c313a'];
+
+      ctx.strokeStyle = targetDark ? 'rgba(108, 155, 242, 0.08)' : 'rgba(42, 88, 192, 0.07)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (var gx = 0; gx <= vw; gx += pitch) {{
+        ctx.moveTo(gx + 0.5, 0);
+        ctx.lineTo(gx + 0.5, vh);
+      }}
+      for (var gy = 0; gy <= vh; gy += pitch) {{
+        ctx.moveTo(0, gy + 0.5);
+        ctx.lineTo(vw, gy + 0.5);
+      }}
+      ctx.stroke();
+
+      for (var r = 0; r < rows; r++) {{
+        for (var c = 0; c < cols; c++) {{
+          var px = c * pitch;
+          var py = r * pitch;
+          var dx = (px + pitch * 0.5) - cx;
+          var dy = (py + pitch * 0.5) - cy;
+          var angWave = Math.sin(Math.atan2(dy, dx) * 6 + Math.hypot(dx, dy) * 0.03) * 2.5;
+          var bIdx = ((r & 3) << 2) | (c & 3);
+          var score = bayer[bIdx] + angWave;
+          if (score < 4.5) continue;
+
+          var h = ((c * 73856093) ^ (r * 19349663)) >>> 0;
+          ctx.fillStyle = pal[h % pal.length];
+          if (score > 13.0) {{
+            ctx.globalAlpha = 0.88;
+            ctx.fillRect(px + 1, py + 1, pitch - 2, pitch - 2);
+          }} else if (score > 9.2) {{
+            var mid = Math.max(4, pitch - 5);
+            var moff = Math.floor((pitch - mid) * 0.5);
+            ctx.globalAlpha = 0.80;
+            ctx.fillRect(px + moff, py + moff, mid, mid);
+          }} else {{
+            var offX = (h & 3) + 1;
+            var offY = ((h >> 2) & 3) + 1;
+            ctx.globalAlpha = 0.66;
+            ctx.fillRect(px + offX, py + offY, 4, 4);
+          }}
+        }}
+      }}
+      ctx.globalAlpha = 1;
       return;
     }}
 
-    if (typeof document.startViewTransition === 'function') {{
-      clearCurtainTimers();
-      if (styleCurtain) styleCurtain.removeAttribute('data-active');
-      if (activeStyleVt) {{
-        try {{ activeStyleVt.skipTransition(); }} catch (e) {{}}
-        activeStyleVt = null;
-      }}
-      var vw = window.innerWidth || document.documentElement.clientWidth || 1280;
-      var vh = window.innerHeight || document.documentElement.clientHeight || 800;
-      var cx = Math.round(vw / 2);
-      var cy = Math.round(vh / 2);
-      var topPx = cy;
-      var rightPx = Math.round(vw / 2);
-      var bottomPx = Math.round(vh / 2);
-      var leftPx = cx;
-      if (originEl && originEl.getBoundingClientRect) {{
-        var r = originEl.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0) {{
-          cx = Math.round(r.left + r.width / 2);
-          cy = Math.round(r.top + r.height / 2);
-          topPx = Math.max(0, Math.round(r.top));
-          rightPx = Math.max(0, Math.round(vw - r.right));
-          bottomPx = Math.max(0, Math.round(vh - r.bottom));
-          leftPx = Math.max(0, Math.round(r.left));
+    if (dir === 'to-mira') {{
+      var silkFill = null;
+      if (typeof ctx.createConicGradient === 'function') {{
+        var cg = ctx.createConicGradient(0.45, cx, cy);
+        if (targetDark) {{
+          cg.addColorStop(0.0, 'rgba(108, 155, 242, 0.86)');
+          cg.addColorStop(0.24, 'rgba(157, 133, 242, 0.84)');
+          cg.addColorStop(0.48, 'rgba(240, 123, 100, 0.82)');
+          cg.addColorStop(0.72, 'rgba(147, 187, 255, 0.72)');
+          cg.addColorStop(1.0, 'rgba(108, 155, 242, 0.86)');
+        }} else {{
+          cg.addColorStop(0.0, 'rgba(42, 88, 192, 0.82)');
+          cg.addColorStop(0.26, 'rgba(124, 92, 224, 0.78)');
+          cg.addColorStop(0.50, 'rgba(236, 106, 82, 0.82)');
+          cg.addColorStop(0.74, 'rgba(255, 255, 255, 0.82)');
+          cg.addColorStop(1.0, 'rgba(42, 88, 192, 0.82)');
         }}
+        silkFill = cg;
+      }} else {{
+        var lg = ctx.createLinearGradient(0, 0, vw, vh);
+        lg.addColorStop(0, '#2a58c0');
+        lg.addColorStop(0.5, '#7c5ce0');
+        lg.addColorStop(1, '#ec6a52');
+        silkFill = lg;
       }}
-      var maxR = Math.ceil(Math.hypot(Math.max(cx, vw - cx), Math.max(cy, vh - cy)));
-      var rootEl = document.documentElement;
-      rootEl.style.setProperty('--vt-x', cx + 'px');
-      rootEl.style.setProperty('--vt-y', cy + 'px');
-      rootEl.style.setProperty('--vt-r', maxR + 'px');
-      rootEl.style.setProperty('--vt-top', topPx + 'px');
-      rootEl.style.setProperty('--vt-right', rightPx + 'px');
-      rootEl.style.setProperty('--vt-bottom', bottomPx + 'px');
-      rootEl.style.setProperty('--vt-left', leftPx + 'px');
-      rootEl.setAttribute('data-vt-dir', dir);
+      ctx.fillStyle = silkFill;
+      ctx.globalAlpha = 0.78;
+      ctx.fillRect(0, 0, vw, vh);
+      ctx.globalAlpha = 1;
+      return;
+    }}
 
+    if (typeof ctx.createConicGradient === 'function') {{
+      var eg = ctx.createConicGradient(0, cx, cy);
+      if (dir === 'to-dark') {{
+        eg.addColorStop(0.0, 'rgba(108, 155, 242, 0.34)');
+        eg.addColorStop(0.35, 'rgba(124, 92, 224, 0.28)');
+        eg.addColorStop(0.7, 'rgba(19, 22, 28, 0.30)');
+        eg.addColorStop(1.0, 'rgba(108, 155, 242, 0.34)');
+      }} else {{
+        eg.addColorStop(0.0, 'rgba(255, 253, 248, 0.62)');
+        eg.addColorStop(0.35, 'rgba(236, 106, 82, 0.24)');
+        eg.addColorStop(0.7, 'rgba(108, 155, 242, 0.26)');
+        eg.addColorStop(1.0, 'rgba(255, 253, 248, 0.62)');
+      }}
+      ctx.fillStyle = eg;
+    }} else {{
+      ctx.fillStyle = dir === 'to-dark' ? 'rgba(108, 155, 242, 0.30)' : 'rgba(236, 106, 82, 0.24)';
+    }}
+    ctx.fillRect(0, 0, vw, vh);
+  }}
+
+  function paintWaveCanvas(dir, cx, cy, vw, vh, targetDark) {{
+    if (!vtCanvas) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    renderWavePatternTo(vtCanvas, dir, cx, cy, vw, vh, dpr, targetDark);
+  }}
+
+  function runDimensionTransition(dir, originEl, targetDark, applyDomFn) {{
+    var rootEl = document.documentElement;
+    cancelFallbackWave();
+    if (activeVt) {{
+      try {{ activeVt.skipTransition(); }} catch (e) {{}}
+      activeVt = null;
+    }}
+
+    if (prefersReduced) {{
+      applyDomFn();
+      return;
+    }}
+
+    var vw = window.innerWidth || rootEl.clientWidth || 1280;
+    var vh = window.innerHeight || rootEl.clientHeight || 800;
+    var cx = Math.round(vw / 2);
+    var cy = Math.round(vh / 2);
+    if (originEl && originEl.getBoundingClientRect) {{
+      var rect = originEl.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {{
+        cx = Math.round(rect.left + rect.width / 2);
+        cy = Math.round(rect.top + rect.height / 2);
+      }}
+    }}
+    var maxR = Math.ceil(Math.hypot(Math.max(cx, vw - cx), Math.max(cy, vh - cy))) + 24;
+    rootEl.style.setProperty('--vt-x', cx + 'px');
+    rootEl.style.setProperty('--vt-y', cy + 'px');
+    rootEl.style.setProperty('--vt-r', maxR + 'px');
+    rootEl.setAttribute('data-vt-dir', dir);
+
+    if (typeof document.startViewTransition === 'function') {{
       try {{
         var vt = document.startViewTransition(function () {{
-          applyStyleDom(normalized);
+          applyDomFn();
+          paintWaveCanvas(dir, cx, cy, vw, vh, targetDark);
+          rootEl.setAttribute('data-vt-wave', 'on');
         }});
-        activeStyleVt = vt;
+        activeVt = vt;
         if (vt.ready && vt.ready.catch) vt.ready.catch(function () {{}});
         if (vt.finished) {{
           vt.finished.catch(function () {{}}).then(function () {{
-            if (activeStyleVt === vt) {{
-              activeStyleVt = null;
+            if (activeVt === vt) {{
+              activeVt = null;
+              rootEl.removeAttribute('data-vt-wave');
               rootEl.removeAttribute('data-vt-dir');
+              clearWaveCanvas();
             }}
           }});
         }}
         return;
       }} catch (e) {{
+        rootEl.removeAttribute('data-vt-wave');
         rootEl.removeAttribute('data-vt-dir');
       }}
     }}
 
-    if (styleCurtain) {{
-      clearCurtainTimers();
-      styleCurtain.removeAttribute('data-active');
-      void styleCurtain.offsetWidth;
-      styleCurtain.setAttribute('data-active', dir);
-      curtainSwapTimer = setTimeout(function () {{
-        curtainSwapTimer = null;
-        flashThemeTransition();
-        applyStyleDom(normalized);
-      }}, 95);
-      curtainEndTimer = setTimeout(function () {{
-        curtainEndTimer = null;
-        styleCurtain.removeAttribute('data-active');
-      }}, 280);
-      return;
+    if (vtCanvas && vtCanvas.getContext) {{
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      vtCanvas.width = Math.max(1, Math.round(vw * dpr));
+      vtCanvas.height = Math.max(1, Math.round(vh * dpr));
+      if (!offWaveCanvas) offWaveCanvas = document.createElement('canvas');
+      renderWavePatternTo(offWaveCanvas, dir, cx, cy, vw, vh, dpr, targetDark);
+
+      var ctx = vtCanvas.getContext('2d');
+      if (ctx) {{
+        rootEl.setAttribute('data-vt-wave', 'fallback');
+        var dur = 520;
+        var swapped = false;
+        var t0 = performance.now();
+        var bandIn = dir === 'to-dark' || dir === 'to-light' ? 44 : 100;
+        var bandOut = dir === 'to-dark' || dir === 'to-light' ? 12 : 24;
+        var drawStep = function (now) {{
+          var rawT = Math.min(1, Math.max(0, (now - t0) / dur));
+          var eased = 1 - Math.pow(1 - rawT, 3);
+          if (!swapped && rawT >= 0.36) {{
+            swapped = true;
+            flashThemeTransition();
+            applyDomFn();
+          }}
+          var r = eased * 1.18 * maxR;
+          var rOuter = Math.max(2, r + bandOut);
+          var rInner = Math.max(0, r - bandIn);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.clearRect(0, 0, vw, vh);
+          ctx.globalAlpha = rawT > 0.84 ? Math.max(0, 1 - (rawT - 0.84) / 0.16) : 1;
+          ctx.drawImage(offWaveCanvas, 0, 0, vw, vh);
+          ctx.globalCompositeOperation = 'destination-in';
+          var maskGrad = ctx.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
+          maskGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+          maskGrad.addColorStop(0.55, 'rgba(0, 0, 0, 1)');
+          maskGrad.addColorStop(0.84, 'rgba(0, 0, 0, 1)');
+          maskGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = maskGrad;
+          ctx.fillRect(0, 0, vw, vh);
+          ctx.globalAlpha = 1;
+
+          if (rawT < 1) {{
+            fallbackRaf = window.requestAnimationFrame(drawStep);
+          }} else {{
+            fallbackRaf = null;
+            rootEl.removeAttribute('data-vt-wave');
+            rootEl.removeAttribute('data-vt-dir');
+            clearWaveCanvas();
+          }}
+        }};
+        fallbackRaf = window.requestAnimationFrame(drawStep);
+        return;
+      }}
     }}
 
     flashThemeTransition();
-    applyStyleDom(normalized);
+    applyDomFn();
+  }}
+
+  function setPageStyle(nextStyle, originEl) {{
+    var normalized = nextStyle === 'pixel' ? 'pixel' : 'mira';
+    if (normalized === getStyle()) return;
+    var dir = normalized === 'pixel' ? 'to-pixel' : 'to-mira';
+    triggerPulseClass(styleToggleBtn, 'is-flipping', 280);
+    runDimensionTransition(dir, originEl || styleToggleBtn, isDark(), function () {{
+      document.documentElement.setAttribute('data-style', normalized);
+      try {{ localStorage.setItem(styleKey, normalized); }} catch (e) {{}}
+      updateStyleControl();
+      syncVisualThemes();
+      if (typeof updateScrollState === 'function' && topbar && progressBar) {{
+        updateScrollState();
+      }}
+    }});
   }}
   updateStyleControl();
   if (styleToggleBtn) {{
@@ -3582,17 +3779,20 @@ html[data-style="pixel"] .lightbox.open img {{
     btnLight.setAttribute('aria-pressed', dark ? 'false' : 'true');
     btnDark.setAttribute('aria-pressed', dark ? 'true' : 'false');
   }}
-  function setDarkTheme(dark) {{
-    flashThemeTransition();
-    document.documentElement.classList.toggle('dark', dark);
-    document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
-    try {{ localStorage.setItem('orca-share-theme', dark ? 'dark' : 'light'); }} catch (e) {{}}
-    updateThemeControls();
-    syncVisualThemes();
+  function setDarkTheme(dark, originEl) {{
+    var nextDark = !!dark;
+    if (nextDark === isDark()) return;
+    runDimensionTransition(nextDark ? 'to-dark' : 'to-light', originEl || (nextDark ? btnDark : btnLight), nextDark, function () {{
+      document.documentElement.classList.toggle('dark', nextDark);
+      document.documentElement.style.colorScheme = nextDark ? 'dark' : 'light';
+      try {{ localStorage.setItem('orca-share-theme', nextDark ? 'dark' : 'light'); }} catch (e) {{}}
+      updateThemeControls();
+      syncVisualThemes();
+    }});
   }}
   updateThemeControls();
-  btnLight.addEventListener('click', function () {{ triggerHaptic(10, btnLight); setDarkTheme(false); }});
-  btnDark.addEventListener('click', function () {{ triggerHaptic(10, btnDark); setDarkTheme(true); }});
+  btnLight.addEventListener('click', function () {{ triggerHaptic(10, btnLight); setDarkTheme(false, btnLight); }});
+  btnDark.addEventListener('click', function () {{ triggerHaptic(10, btnDark); setDarkTheme(true, btnDark); }});
 
   // Topbar scroll state + progress bar + ChatGPT-style minimap TOC
   var topbar = document.getElementById('topbar');
