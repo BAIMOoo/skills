@@ -4033,7 +4033,6 @@ html[data-style="pixel"] .lightbox.open img {{
           jitter: jitter,
           palIdx: palIdx,
           axis: (col + row + (h & 1)) & 1,
-          liftMul: 0.85 + (((h >>> 4) % 36) / 100),
           trailWeight: trailWeight
         }});
       }}
@@ -4067,7 +4066,7 @@ html[data-style="pixel"] .lightbox.open img {{
     var twoBand = 2 * flipHalf;
     var waveS = isRetract ? (1 - s) : s;
     var Rwave = -grid.negOffset + waveS * grid.totalSpan;
-    var maxDist = Rwave + flipHalf * 1.38;
+    var maxDist = Rwave + flipHalf * 1.15;
 
     ctx.clearRect(0, 0, vw, vh);
     if (s >= 1) return;
@@ -4077,34 +4076,31 @@ html[data-style="pixel"] .lightbox.open img {{
       : (s <= 0.72 ? 1 : Math.max(0, 1 - (s - 0.72) / 0.26));
     if (envFade <= 0 && Rwave <= -flipHalf) return;
 
-    var recess = targetDark ? '#161a22' : '#eae6dc';
-    var recessGrid = targetDark ? 'rgba(92, 142, 242, 0.24)' : 'rgba(130, 124, 112, 0.34)';
-    var grout = targetDark ? 'rgba(148, 168, 204, 0.24)' : 'rgba(90, 96, 110, 0.36)';
-    var specEdge = targetDark ? '#eef4ff' : '#ffffff';
+    var flatBg = targetDark ? '#12151a' : '#f7f5ef';
     var pals = targetDark
       ? [
-          {{ top: '#28303e', hi: '#414e64', side: '#181d26', back: '#232a36' }},
-          {{ top: '#202632', hi: '#374154', side: '#13171f', back: '#1c222d' }},
-          {{ top: '#5c8ef2', hi: '#8ab0fa', side: '#2f539e', back: '#4e7de0' }},
-          {{ top: '#f28670', hi: '#faa998', side: '#a64836', back: '#e0725c' }},
-          {{ top: '#56c48e', hi: '#82dbb0', side: '#2b7a53', back: '#48b07d' }},
-          {{ top: '#9d84f5', hi: '#bca9fa', side: '#5a44ab', back: '#8a70e3' }},
-          {{ top: '#f2b254', hi: '#faca84', side: '#a86f1c', back: '#e09e3e' }},
-          {{ top: '#6bb8ff', hi: '#9cd0ff', side: '#3370ad', back: '#57a4eb' }},
-          {{ top: '#eb8bb4', hi: '#f7b2d0', side: '#9e456b', back: '#d9759f' }},
-          {{ top: '#e6e2d8', hi: '#faf7f0', side: '#9c968a', back: '#d4cfc3' }}
+          {{ top: '#28303e', back: '#232a36' }},
+          {{ top: '#202632', back: '#1c222d' }},
+          {{ top: '#5c8ef2', back: '#4e7de0' }},
+          {{ top: '#f28670', back: '#e0725c' }},
+          {{ top: '#56c48e', back: '#48b07d' }},
+          {{ top: '#9d84f5', back: '#8a70e3' }},
+          {{ top: '#f2b254', back: '#e09e3e' }},
+          {{ top: '#6bb8ff', back: '#57a4eb' }},
+          {{ top: '#eb8bb4', back: '#d9759f' }},
+          {{ top: '#e6e2d8', back: '#d4cfc3' }}
         ]
       : [
-          {{ top: '#f3efe6', hi: '#ffffff', side: '#bfb8aa', back: '#ebe6dc' }},
-          {{ top: '#e5e0d4', hi: '#faf8f2', side: '#b0a99b', back: '#dcd6c8' }},
-          {{ top: '#3662d4', hi: '#6a8ff0', side: '#1f3d8a', back: '#2d55bd' }},
-          {{ top: '#ed7864', hi: '#f7a294', side: '#a34030', back: '#dc6551' }},
-          {{ top: '#4eb882', hi: '#7fd4a9', side: '#28754e', back: '#40a672' }},
-          {{ top: '#876ce8', hi: '#ae99f5', side: '#4f38a3', back: '#765ad6' }},
-          {{ top: '#f0a442', hi: '#f7c27c', side: '#a66514', back: '#de9231' }},
-          {{ top: '#5ba8f5', hi: '#8fc5fa', side: '#2a68a6', back: '#4896e3' }},
-          {{ top: '#e87aa8', hi: '#f5a6c7', side: '#993961', back: '#d66795' }},
-          {{ top: '#22262e', hi: '#464e5c', side: '#0f1217', back: '#1b1e26' }}
+          {{ top: '#f3efe6', back: '#ebe6dc' }},
+          {{ top: '#e5e0d4', back: '#dcd6c8' }},
+          {{ top: '#3662d4', back: '#2d55bd' }},
+          {{ top: '#ed7864', back: '#dc6551' }},
+          {{ top: '#4eb882', back: '#40a672' }},
+          {{ top: '#876ce8', back: '#765ad6' }},
+          {{ top: '#f0a442', back: '#de9231' }},
+          {{ top: '#5ba8f5', back: '#4896e3' }},
+          {{ top: '#e87aa8', back: '#d66795' }},
+          {{ top: '#22262e', back: '#1b1e26' }}
         ];
 
     var gap = 1;
@@ -4115,7 +4111,7 @@ html[data-style="pixel"] .lightbox.open img {{
       var t = tiles[i];
       if (t.dist > maxDist) break;
       var u = (Rwave - t.dist) / twoBand + 0.5 + t.jitter;
-      if (u <= -0.18) continue;
+      if (u <= 0) continue;
 
       var tx = t.x;
       var ty = t.y;
@@ -4132,62 +4128,32 @@ html[data-style="pixel"] .lightbox.open img {{
         continue;
       }}
 
-      if (u < 0.0) {{
-        var etch = Math.min(1, Math.max(0, (u + 0.18) / 0.18));
-        ctx.globalAlpha = etch * 0.34 * envFade;
-        ctx.fillStyle = grout;
-        ctx.fillRect(tx, ty, tile, 1);
-        ctx.fillRect(tx, ty, 1, tile);
-        continue;
-      }}
-
       if (u < 0.28) {{
         var p = u / 0.28;
-        var pitAlpha = Math.min(1, u / 0.16);
-        if (pitAlpha > 0) {{
-          ctx.globalAlpha = pitAlpha;
-          ctx.fillStyle = recess;
-          ctx.fillRect(tx, ty, tile, tile);
-          ctx.fillStyle = recessGrid;
-          ctx.fillRect(tx, ty, tile, 1);
-          ctx.fillRect(tx, ty, 1, tile);
-        }}
-        var easeOut = 1 - Math.pow(1 - p, 2.4);
-        var lift = easeOut * 3.0 * t.liftMul;
-        var capAlpha = Math.min(1, u / 0.16);
-        var cxPos = Math.round(tx + gap - lift * 0.30);
-        var cyPos = Math.round(ty + gap - lift);
-        var sideW = Math.max(1, Math.round(lift * 0.65));
-        var sideH = Math.max(1, Math.round(lift));
-
+        var easeOut = 1 - Math.pow(1 - p, 2.2);
+        var sz = Math.max(2, Math.round(inner * (0.45 + 0.55 * easeOut)));
+        var off = Math.floor((tile - sz) * 0.5);
+        var capAlpha = Math.min(1, p * 1.15) * envFade;
+        if (capAlpha < 0.03) continue;
         ctx.globalAlpha = capAlpha;
-        ctx.fillStyle = pal.side;
-        ctx.fillRect(cxPos, cyPos + inner, inner, sideH);
-        ctx.fillRect(cxPos + inner, cyPos, sideW, inner + sideH);
-
         ctx.fillStyle = pal.top;
-        ctx.fillRect(cxPos, cyPos, inner, inner);
-        ctx.fillStyle = pal.hi;
-        ctx.fillRect(cxPos, cyPos, inner, 1);
-        ctx.fillRect(cxPos, cyPos, 1, inner);
+        ctx.fillRect(tx + off, ty + off, sz, sz);
         continue;
       }}
 
       if (u < 0.72) {{
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = recess;
-        ctx.fillRect(tx, ty, tile, tile);
-        ctx.fillStyle = recessGrid;
-        ctx.fillRect(tx, ty, tile, 1);
-        ctx.fillRect(tx, ty, 1, tile);
-
         var f = (u - 0.28) / 0.44;
+        var veilAlpha = f < 0.22 ? (f / 0.22) : (f > 0.78 ? ((1 - f) / 0.22) : 1);
+        if (veilAlpha > 0.02) {{
+          ctx.globalAlpha = veilAlpha;
+          ctx.fillStyle = flatBg;
+          ctx.fillRect(tx, ty, tile, tile);
+        }}
         var angle = f * Math.PI;
         var cs = Math.cos(angle);
-        var sc = Math.max(0.14, Math.abs(cs));
-        var peakLift = Math.sin(angle) * 2.4 * t.liftMul;
-        var cyMid = ty + tile * 0.5 - peakLift;
+        var sc = Math.max(0.16, Math.abs(cs));
         var cxMid = tx + tile * 0.5;
+        var cyMid = ty + tile * 0.5;
         var fw, fh, fx, fy;
         if (t.axis === 0) {{
           fw = inner;
@@ -4200,19 +4166,9 @@ html[data-style="pixel"] .lightbox.open img {{
           fx = Math.round(cxMid - fw * 0.5);
           fy = ty + gap;
         }}
-
-        if (Math.abs(cs) < 0.25) {{
-          ctx.fillStyle = specEdge;
-          ctx.fillRect(fx, fy, fw, fh);
-        }} else {{
-          ctx.fillStyle = f >= 0.5 ? pal.back : pal.top;
-          ctx.fillRect(fx, fy, fw, fh);
-          if (sc >= 0.45) {{
-            ctx.fillStyle = pal.hi;
-            ctx.fillRect(fx, fy, fw, 1);
-            ctx.fillRect(fx, fy, 1, fh);
-          }}
-        }}
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = f >= 0.5 ? pal.back : pal.top;
+        ctx.fillRect(fx, fy, fw, fh);
         continue;
       }}
 
@@ -4220,22 +4176,11 @@ html[data-style="pixel"] .lightbox.open img {{
       var normS = t.dist / safeR;
       if (normS > 1) normS = 1;
       var targetTrail = Math.pow(normS, 1.28) * 0.78 * t.trailWeight * envFade;
-      var pitFade = Math.max(0, 1 - r / 0.45);
-      if (pitFade > 0.03) {{
-        ctx.globalAlpha = pitFade;
-        ctx.fillStyle = recess;
-        ctx.fillRect(tx, ty, tile, tile);
-      }}
       var settleAlpha = (1 - r) * 1.0 + r * targetTrail;
       if (settleAlpha < 0.03) continue;
       ctx.globalAlpha = settleAlpha;
       ctx.fillStyle = pal.back;
       ctx.fillRect(tx + gap, ty + gap, inner, inner);
-      if (r < 0.55) {{
-        ctx.globalAlpha = settleAlpha * (1 - r / 0.55);
-        ctx.fillStyle = pal.hi;
-        ctx.fillRect(tx + gap, ty + gap, inner, 1);
-      }}
     }}
     ctx.globalAlpha = 1;
   }}
