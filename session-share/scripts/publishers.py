@@ -1,4 +1,4 @@
-"""Pluggable publishers for Orca session share bundles."""
+"""Pluggable publishers for session-share bundles."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import re
 import secrets
 import shlex
 import shutil
+import stat
 import subprocess
 import tarfile
 import urllib.error
@@ -20,6 +21,7 @@ from typing import Any
 
 SLUG_RE = re.compile(r"^[A-Za-z0-9_-]{12,64}$")
 SAFE_REMOTE_DIR_RE = re.compile(r"^/[A-Za-z0-9._/-]{2,200}$")
+SITE_DIR_NAME = "_site"
 ORCA_ARTIFACTS_CLI_MAX_BYTES = 800 * 1024
 
 
@@ -48,6 +50,31 @@ def validate_remote_dir(remote_dir: str) -> str:
     if d == "/" or not SAFE_REMOTE_DIR_RE.match(d) or ".." in d.split("/"):
         raise ValueError(f"Unsafe or invalid remoteDir: '{remote_dir}'")
     return d
+
+
+def _is_link_or_junction(path: Path) -> bool:
+    """Return True when path is a symlink or Windows NTFS junction/reparse point."""
+    try:
+        if path.is_symlink():
+            return True
+    except OSError:
+        pass
+    isjunction = getattr(os.path, "isjunction", None)
+    if callable(isjunction):
+        try:
+            if isjunction(path):
+                return True
+        except OSError:
+            pass
+    try:
+        st = os.lstat(path)
+        attrs = getattr(st, "st_file_attributes", 0)
+        reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+        if reparse and (attrs & reparse):
+            return True
+    except OSError:
+        pass
+    return False
 
 
 def build_bundle_tar_gz(bundle_dir: Path) -> bytes:
@@ -108,6 +135,53 @@ class LocalPreviewPublisher:
         if existed:
             shutil.rmtree(dest)
         return {"publisher": self.name, "slug": clean_slug, "removed": existed}
+
+    def publish_site(self, bundle_dir: Path) -> dict[str, Any]:
+        dest = self.preview_root / SITE_DIR_NAME
+        if dest.parent != self.preview_root or dest.name != SITE_DIR_NAME:
+            raise ValueError("Resolved site target escaped preview root.")
+        if _is_link_or_junction(dest):
+            raise ValueError(f"Refusing to publish site into symlink or junction: {dest}")
+        if dest.exists() and not dest.is_dir():
+            raise ValueError(f"Refusing to overwrite non-directory site target: {dest}")
+        if dest.exists() and dest.resolve().parent != self.preview_root:
+            raise ValueError("Resolved site target escaped preview root.")
+        self.preview_root.mkdir(parents=True, exist_ok=True)
+        tmp = self.preview_root / f".{SITE_DIR_NAME}.tmp.{secrets.token_hex(4)}"
+        old = self.preview_root / f".{SITE_DIR_NAME}.old.{secrets.token_hex(4)}"
+        shutil.copytree(bundle_dir, tmp)
+        moved_old = False
+        installed = False
+        try:
+            if _is_link_or_junction(dest):
+                raise ValueError(f"Refusing to publish site into symlink or junction: {dest}")
+            if dest.exists():
+                dest.rename(old)
+                moved_old = True
+            tmp.rename(dest)
+            installed = True
+        except Exception as exc:
+            if moved_old and not dest.exists() and old.exists():
+                try:
+                    old.rename(dest)
+                    moved_old = False
+                except Exception as rb_exc:
+                    raise RuntimeError(
+                        f"Site publish failed ({exc}) and rollback failed ({rb_exc}); previous site preserved at {old}"
+                    ) from exc
+            raise
+        finally:
+            if tmp.exists():
+                shutil.rmtree(tmp, ignore_errors=True)
+            if installed and old.exists():
+                shutil.rmtree(old, ignore_errors=True)
+        return {
+            "publisher": self.name,
+            "siteDir": SITE_DIR_NAME,
+            "url": (dest / "index.html").as_uri(),
+            "localPath": str(dest),
+            "warnings": [],
+        }
 
 
 class SshStaticPublisher:
@@ -202,6 +276,78 @@ class SshStaticPublisher:
             "remotePath": target,
         }
 
+    def publish_site(self, bundle_dir: Path) -> dict[str, Any]:
+        archive = build_bundle_tar_gz(bundle_dir)
+        q_root = shlex.quote(self.remote_dir)
+        remote_script = (
+            "set -euo pipefail; "
+            f"ROOT={q_root}; "
+            'LOCK="${ROOT}/._site.lock"; '
+            'LINK_TMP="${ROOT}/._site.link.$$"; '
+            'OLD="${ROOT}/._site.old.$$"; '
+            'DEST="${ROOT}/_site"; '
+            'REL_DIR=""; '
+            'INSTALLED=0; '
+            'if ! mkdir -- "$LOCK" 2>/dev/null; then echo "Another _site deploy is in progress ($LOCK)" >&2; exit 1; fi; '
+            'trap \'rm -rf -- "$LINK_TMP" "$LOCK"; if [ "$INSTALLED" -ne 1 ] && [ -n "$REL_DIR" ]; then rm -rf -- "$REL_DIR"; fi\' EXIT; '
+            'REL_DIR="$(mktemp -d "${ROOT}/._site_rel.XXXXXXXXXX")"; '
+            'REL_NAME="$(basename -- "$REL_DIR")"; '
+            'tar -xzf - -C "$REL_DIR"; '
+            'chmod -R u+rwX,go+rX,go-w -- "$REL_DIR"; '
+            'rm -f -- "$LINK_TMP"; '
+            'ln -s -- "$REL_NAME" "$LINK_TMP"; '
+            'if [ -L "$DEST" ]; then '
+            '  PREV_REL="$(readlink -- "$DEST" || true)"; '
+            '  mv -Tf -- "$LINK_TMP" "$DEST"; '
+            '  INSTALLED=1; '
+            '  case "$PREV_REL" in '
+            '    ._site_rel.*) '
+            '      case "$PREV_REL" in '
+            '        */*|*..*) ;; '
+            '        *) if [ "$PREV_REL" != "$REL_NAME" ] && [ -d "${ROOT}/${PREV_REL}" ]; then rm -rf -- "${ROOT}/${PREV_REL}"; fi ;; '
+            '      esac ;; '
+            '  esac; '
+            'elif [ -d "$DEST" ]; then '
+            '  rm -rf -- "$OLD"; '
+            '  mv -- "$DEST" "$OLD"; '
+            '  if ! mv -Tf -- "$LINK_TMP" "$DEST"; then '
+            '    if mv -- "$OLD" "$DEST"; then '
+            '      echo "Atomic _site swap failed; restored previous _site" >&2; '
+            '    else '
+            '      echo "ROLLBACK FAILED; backup preserved at ${OLD}" >&2; '
+            '    fi; '
+            '    exit 1; '
+            '  fi; '
+            '  INSTALLED=1; '
+            '  rm -rf -- "$OLD"; '
+            'elif [ -e "$DEST" ]; then '
+            '  echo "Refusing to overwrite non-directory target $DEST" >&2; '
+            '  exit 1; '
+            'else '
+            '  mv -Tf -- "$LINK_TMP" "$DEST"; '
+            '  INSTALLED=1; '
+            'fi'
+        )
+        cmd = [*self._ssh_base_args(), remote_script]
+        proc = subprocess.run(
+            cmd,
+            input=archive,
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+        if proc.returncode != 0:
+            err = proc.stderr.decode("utf-8", errors="replace").strip()
+            raise RuntimeError(f"SSH site publish failed (exit {proc.returncode}): {err}")
+        return {
+            "publisher": self.name,
+            "siteDir": SITE_DIR_NAME,
+            "url": f"{self.base_url}/",
+            "remotePath": f"{self.remote_dir}/{SITE_DIR_NAME}",
+            "archiveBytes": len(archive),
+            "warnings": [],
+        }
+
 
 class OrcaArtifactsPublisher:
     """Optional publisher backed by `orca artifacts share` (for official Orca Cloud users)."""
@@ -273,6 +419,11 @@ class OrcaArtifactsPublisher:
             "raw": (proc.stdout or proc.stderr).strip(),
         }
 
+    def publish_site(self, bundle_dir: Path) -> dict[str, Any]:
+        raise NotImplementedError(
+            "orca-artifacts only supports single-file artifact shares; use ssh-static or local-preview for publish-home."
+        )
+
 
 class HttpUploadPublisher:
     """Generic HTTP PUT/DELETE publisher (for Cloudflare Worker or custom endpoints)."""
@@ -330,6 +481,11 @@ class HttpUploadPublisher:
             if exc.code == 404:
                 return {"publisher": self.name, "slug": clean_slug, "removed": False}
             raise
+
+    def publish_site(self, bundle_dir: Path) -> dict[str, Any]:
+        raise NotImplementedError(
+            "http-upload cannot perform atomic multi-file _site/ swaps; use ssh-static or local-preview for publish-home."
+        )
 
 
 def create_publisher(name: str, config: dict[str, Any], default_preview_dir: Path) -> Any:

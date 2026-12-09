@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CLI entrypoint for orca-session-share."""
+"""CLI entrypoint for session-share."""
 
 from __future__ import annotations
 
@@ -18,6 +18,11 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from home_renderer import (  # noqa: E402
+    diagnose_cjk_pixel_font_warnings,
+    render_homepage_bundle,
+    resolve_homepage_data,
+)
 from orca_reader import (  # noqa: E402
     list_sessions,
     load_session,
@@ -25,7 +30,13 @@ from orca_reader import (  # noqa: E402
     resolve_current_session_id,
     resolve_orca_user_data_dir,
 )
-from publishers import create_publisher, generate_slug, validate_slug  # noqa: E402
+from publishers import (  # noqa: E402
+    SITE_DIR_NAME,
+    LocalPreviewPublisher,
+    create_publisher,
+    generate_slug,
+    validate_slug,
+)
 from remote_source import (  # noqa: E402
     export_remote_bundle,
     list_remote_sessions,
@@ -699,6 +710,91 @@ def _cmd_ledger(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_preview_home(args: argparse.Namespace) -> int:
+    cfg = _load_config(Path(args.config))
+    ledger = _load_ledger(Path(args.ledger))
+    home_cfg, warnings = resolve_homepage_data(
+        cfg,
+        ledger,
+        style_override=getattr(args, "style", None),
+        strict=bool(getattr(args, "strict", False)),
+    )
+    preview_root = Path(args.out).expanduser() if args.out else DEFAULT_PREVIEW_DIR
+    with tempfile.TemporaryDirectory(prefix="orca-home-preview-") as tmp_dir:
+        bundle_dir = Path(tmp_dir) / SITE_DIR_NAME
+        render_homepage_bundle(home_cfg, bundle_dir)
+        font_warnings = diagnose_cjk_pixel_font_warnings(bundle_dir / "assets")
+        pub_res = LocalPreviewPublisher(preview_root).publish_site(bundle_dir)
+
+    site_dir = Path(pub_res["localPath"])
+    index_path = site_dir / "index.html"
+    files = sorted(p.relative_to(site_dir).as_posix() for p in site_dir.rglob("*") if p.is_file())
+    all_warnings = [*warnings, *font_warnings, *(pub_res.get("warnings") or [])]
+    payload = {
+        "ok": True,
+        "action": "preview-home",
+        "siteTitle": home_cfg.site_title,
+        "style": home_cfg.default_style,
+        "repoUrl": home_cfg.repo_url,
+        "featuredCount": len(home_cfg.featured),
+        "featured": [d.to_dict() for d in home_cfg.featured],
+        "previewDir": str(site_dir),
+        "indexPath": str(index_path),
+        "previewUrl": pub_res["url"],
+        "files": files,
+        "warnings": all_warnings,
+    }
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        for w in all_warnings:
+            print(f"WARNING: {w}", file=sys.stderr)
+        print(f"Homepage preview ready: {index_path}")
+        print(f"Style: {home_cfg.default_style} | Featured demos: {len(home_cfg.featured)}")
+    return 0
+
+
+def _cmd_publish_home(args: argparse.Namespace) -> int:
+    cfg = _load_config(Path(args.config))
+    ledger = _load_ledger(Path(args.ledger))
+    home_cfg, warnings = resolve_homepage_data(
+        cfg,
+        ledger,
+        style_override=getattr(args, "style", None),
+        strict=bool(getattr(args, "strict", False)),
+    )
+    publisher_name = args.publisher or str(cfg.get("defaultPublisher") or "local-preview")
+    publisher = create_publisher(publisher_name, cfg, DEFAULT_PREVIEW_DIR)
+    with tempfile.TemporaryDirectory(prefix="orca-home-") as tmp_dir:
+        bundle_dir = Path(tmp_dir) / SITE_DIR_NAME
+        render_homepage_bundle(home_cfg, bundle_dir)
+        font_warnings = diagnose_cjk_pixel_font_warnings(bundle_dir / "assets")
+        pub_res = publisher.publish_site(bundle_dir)
+
+    all_warnings = [*warnings, *font_warnings, *(pub_res.get("warnings") or [])]
+    payload = {
+        "ok": True,
+        "action": "publish-home",
+        "siteTitle": home_cfg.site_title,
+        "style": home_cfg.default_style,
+        "repoUrl": home_cfg.repo_url,
+        "publisher": publisher_name,
+        "url": pub_res.get("url"),
+        "featuredCount": len(home_cfg.featured),
+        "featured": [d.to_dict() for d in home_cfg.featured],
+        "publishResult": pub_res,
+        "warnings": all_warnings,
+    }
+    if args.json:
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    else:
+        for w in all_warnings:
+            print(f"WARNING: {w}", file=sys.stderr)
+        print(f"Homepage published: {pub_res.get('url')}")
+        print(f"Publisher: {publisher_name} | Style: {home_cfg.default_style} | Featured demos: {len(home_cfg.featured)}")
+    return 0
+
+
 def _cmd_init_config(args: argparse.Namespace) -> int:
     cfg_path = Path(args.config)
     cfg = _load_config(cfg_path)
@@ -746,7 +842,7 @@ def _add_range_flags(sp: argparse.ArgumentParser) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Share Orca and T3 Code sessions as self-contained static HTML.")
+    p = argparse.ArgumentParser(description="Session Share: share Orca and T3 Code sessions as self-contained static HTML.")
     p.add_argument("--config", default=str(DEFAULT_CONFIG_PATH), help="Path to session-share.json")
     p.add_argument("--ledger", default=str(DEFAULT_LEDGER_PATH), help="Path to session-share-ledger.json")
     p.add_argument("--user-data-dir", default=None, help="Override Orca userData directory")
@@ -822,6 +918,20 @@ def build_parser() -> argparse.ArgumentParser:
     sp_led.add_argument("--all", action="store_true", help="Include revoked entries")
     sp_led.add_argument("--json", action="store_true")
     sp_led.set_defaults(func=_cmd_ledger)
+
+    sp_phome = sub.add_parser("preview-home", help="Render the standalone product homepage locally into <out>/_site without uploading")
+    sp_phome.add_argument("--out", default=None, help="Preview root directory (homepage is written into <out>/_site)")
+    sp_phome.add_argument("--style", choices=VALID_STYLES, default=None, help="Default visual skin ('mira' or 'pixel')")
+    sp_phome.add_argument("--strict", action="store_true", help="Fail on missing/revoked featuredSlugs or invalid URLs")
+    sp_phome.add_argument("--json", action="store_true")
+    sp_phome.set_defaults(func=_cmd_preview_home)
+
+    sp_pubhome = sub.add_parser("publish-home", help="Render and atomically deploy the homepage to _site/")
+    sp_pubhome.add_argument("--publisher", default=None, help="Override configured defaultPublisher")
+    sp_pubhome.add_argument("--style", choices=VALID_STYLES, default=None, help="Default visual skin ('mira' or 'pixel')")
+    sp_pubhome.add_argument("--strict", action="store_true", help="Fail on missing/revoked featuredSlugs or invalid URLs")
+    sp_pubhome.add_argument("--json", action="store_true")
+    sp_pubhome.set_defaults(func=_cmd_publish_home)
 
     sp_cfg = sub.add_parser("init-config", help="Create or update session-share.json")
     sp_cfg.add_argument("--default-publisher", default=None)

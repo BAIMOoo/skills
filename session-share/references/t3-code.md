@@ -1,6 +1,6 @@
 # T3 Code threads
 
-How the exporter reads T3 Code, and what to check when a thread fails to load or its page looks wrong.
+How Session Share (`session-share`) reads T3 Code, and what to check when a thread fails to load or its page looks wrong.
 
 ## Where the data is
 

@@ -1,4 +1,4 @@
-"""Unit and integration tests for orca-session-share."""
+"""Unit and integration tests for session-share."""
 
 from __future__ import annotations
 
@@ -441,7 +441,9 @@ class TestReaderAndRenderer(unittest.TestCase):
         self.assertIn("img-zoom-hint", index_html)
         self.assertIn("data-reveal", index_html)
         self.assertIn("theme-switching", index_html)
-        self.assertIn("<title>Test Orca Session | Orca</title>", index_html)
+        self.assertIn("<title>Test Orca Session | Session Share</title>", index_html)
+        self.assertIn('<span class="brand-wordmark">Session Share</span>', index_html)
+        self.assertIn('<a class="doc-footer-home" href="/">Session Share</a> · Orca · Antigravity · 纯净对话', index_html)
         self.assertIn("width: fit-content;", index_html)
         self.assertIn("#f8f6f2", index_html)
         self.assertIn("#2a58c0", index_html)

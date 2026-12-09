@@ -1,6 +1,6 @@
 # Publishers Configuration
 
-`orca-session-share` reads local settings from `~/.orca/session-share.json` (never stored inside the skill folder) and keeps share history in `~/.orca/session-share-ledger.json`.
+`session-share` reads local settings from `~/.orca/session-share.json` (kept at this path for backwards compatibility; never stored inside the skill folder) and keeps share history in `~/.orca/session-share-ledger.json`.
 
 ## Supported Publishers
 
@@ -73,3 +73,39 @@ If you view a paired remote machine's Orca session from your local Orca UI, conf
   }
 }
 ```
+
+## Homepage Configuration (`homepage`)
+
+Configure an optional `homepage` section in `~/.orca/session-share.json` for `preview-home` and `publish-home`. `publish-home` requires a publisher with atomic `_site/` directory swap support (`ssh-static` or `local-preview`); `http-upload` and `orca-artifacts` are rejected before writing any files. Both `preview-home --out <dir>` and `publish-home` deploy `index.html`, `styles.css`, `app.js`, and subsetted `assets/` into `<root>/_site/`, isolated from sibling `/<slug>/` share directories.
+
+Unlisted shares are never exposed automatically. Only slugs explicitly listed in `featuredSlugs` (and still `active` in `~/.orca/session-share-ledger.json`) or entries in `featuredItems` appear under the homepage demo section:
+
+```json
+{
+  "homepage": {
+    "defaultStyle": "mira",
+    "siteTitle": "Session Share",
+    "repoUrl": "https://github.com/BAIMOoo/skills",
+    "featuredSlugs": [
+      "ExampleSlug1234",
+      {
+        "slug": "ExampleSlug5678",
+        "title": "Optional Custom Title",
+        "summary": "Optional one-line summary for visitors."
+      }
+    ],
+    "featuredItems": [
+      {
+        "title": "Manual Featured Demo",
+        "url": "/ExampleSlug9012/",
+        "summary": "Optional summary text.",
+        "meta": "T3 Code · 纯净阅读 · 6 轮对话"
+      }
+    ]
+  }
+}
+```
+
+- Missing or `revoked` entries in `featuredSlugs` are skipped with a warning (pass `--strict` to fail instead).
+- Because the homepage is static, revoking a featured share removes `/<slug>/` immediately, while the deployed homepage keeps its previously rendered card until you run `publish-home` again.
+- `featuredItems` URLs must use `https://` / `http://` with a valid hostname or root-relative `/...` paths; unsafe schemes (`javascript:`, `vbscript:`, `data:`, `file:`) and protocol-relative `//...` URLs are rejected.

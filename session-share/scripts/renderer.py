@@ -1058,7 +1058,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="robots" content="noindex, nofollow, noarchive" />
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Ccircle cx='12' cy='12' r='10' fill='%232a58c0'/%3E%3Cpath d='M8.5 14.2c1.2 1.8 4.9 1.9 6.8-.3 1.4-1.6 1.2-4.6-.8-6-1.9-1.3-4.9-.8-6.1 1.1-.8 1.3-.7 3.7.1 5.2Z' fill='%23ffffff' fill-opacity='0.22' stroke='%23ffffff' stroke-width='1.7'/%3E%3Ccircle cx='14.2' cy='10.2' r='1.3' fill='%23ffffff'/%3E%3C/svg%3E" />
-<title>{title} | {app_name}</title>
+<title>{title} | Session Share</title>
 <script>
 (function () {{
   try {{
@@ -1483,6 +1483,7 @@ html.theme-switching .toc-item {{
   font-weight: 650;
   letter-spacing: -0.025em;
   line-height: 1;
+  white-space: nowrap;
 }}
 .topbar-sep {{
   color: var(--muted-fg);
@@ -2795,6 +2796,20 @@ html.cv-jumping {{
   flex-wrap: wrap;
   gap: 8px;
 }}
+.doc-footer-home {{
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}}
+.doc-footer-home:hover {{
+  color: var(--fg);
+  border-bottom-color: var(--border-strong);
+}}
+html[data-style="pixel"] .doc-footer-home:hover {{
+  color: var(--accent);
+  border-bottom: 2px dotted var(--accent);
+}}
 
 @media (max-width: 1023px) {{
   .minimap-rail, .minimap-popover {{ display: none !important; }}
@@ -2806,9 +2821,11 @@ html.cv-jumping {{
   .page-shell {{ padding: 16px 20px 112px; }}
 }}
 @media (max-width: 640px) {{
-  .topbar-inner {{ padding: 0 14px; }}
+  .topbar-inner {{ padding: 0 14px; gap: 8px; }}
+  .brand-wrap {{ gap: 6px; }}
+  .brand-wordmark {{ font-size: 0.9375rem; }}
   .topbar-sep, .topbar-doc-title {{ display: none; }}
-  .top-actions {{ gap: 8px; }}
+  .top-actions {{ gap: 6px; }}
   .ghost-btn {{ padding: 0 9px; gap: 5px; }}
   .ghost-btn.icon-btn {{ width: 32px; padding: 0; justify-content: center; }}
   #toc-toggle {{ width: 72px; padding: 0; }}
@@ -3222,6 +3239,10 @@ html[data-style="pixel"] #toc-toggle {{
   justify-content: center;
 }}
 @media (max-width: 640px) {{
+  html[data-style="pixel"] .brand-wordmark {{
+    font-size: 0.8125rem;
+    letter-spacing: 0;
+  }}
   html[data-style="pixel"] .ghost-btn {{
     padding: 0 8px;
   }}
@@ -3674,7 +3695,7 @@ html[data-style="pixel"] .lightbox.open img {{
           <rect x="10" y="7" width="2" height="1" fill="var(--bg)"/>
           <rect x="6" y="11" width="4" height="1" fill="var(--bg)"/>
         </svg>
-        <span class="brand-wordmark">{app_name}</span>
+        <span class="brand-wordmark">Session Share</span>
       </a>
       <span class="topbar-sep" aria-hidden="true">/</span>
       <span class="topbar-doc-title" title="{title}">{title}</span>
@@ -3855,7 +3876,7 @@ html[data-style="pixel"] .lightbox.open img {{
     </main>
 
     <footer class="doc-footer">
-      <span>Exported from {app_name} · {provider} · {mode_badge}</span>
+      <span><a class="doc-footer-home" href="/">Session Share</a> · {app_name} · {provider} · {mode_badge}</span>
       <span>{updated_at}</span>
     </footer>
   </div>
@@ -5795,7 +5816,7 @@ html[data-style="pixel"] .lightbox.open img {{
     shareBtn.addEventListener('click', function () {{
       triggerHaptic(10, shareBtn);
       var cleanUrl = buildShareUrl();
-      var shareTitle = shareBtn.getAttribute('data-share-title') || document.title || 'Orca 对话分享';
+      var shareTitle = shareBtn.getAttribute('data-share-title') || document.title || 'Session Share';
       var payload = shareTitle + '\\n' + cleanUrl;
       copyTextReliable(payload).then(function (ok) {{
         if (!ok) {{

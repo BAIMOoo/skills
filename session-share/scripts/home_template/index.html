@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-default-style="__DEFAULT_STYLE__" data-style="__DEFAULT_STYLE__">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex, nofollow, noarchive" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Ccircle cx='12' cy='12' r='10' fill='%232a58c0'/%3E%3Cpath d='M8.5 14.2c1.2 1.8 4.9 1.9 6.8-.3 1.4-1.6 1.2-4.6-.8-6-1.9-1.3-4.9-.8-6.1 1.1-.8 1.3-.7 3.7.1 5.2Z' fill='%23ffffff' fill-opacity='0.22' stroke='%23ffffff' stroke-width='1.7'/%3E%3Ccircle cx='14.2' cy='10.2' r='1.3' fill='%23ffffff'/%3E%3C/svg%3E" />
+<title>__SITE_TITLE__</title>
+<script>
+(function () {
+  function safeGet(k) {
+    try { return window.localStorage ? window.localStorage.getItem(k) : null; } catch (e) { return null; }
+  }
+  try {
+    var saved = safeGet('orca-share-theme');
+    var dark = saved ? saved === 'dark' : !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.classList.toggle('dark', dark);
+    document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+  } catch (e) {}
+  try {
+    var defStyle = document.documentElement.getAttribute('data-default-style') || 'mira';
+    var qStyle = (new URLSearchParams(location.search)).get('style');
+    var styleKey = 'orca-share-style:' + defStyle + ':' + (location.pathname || '/');
+    var sStyle = safeGet(styleKey);
+    var resolvedStyle = (qStyle === 'pixel' || qStyle === 'mira')
+      ? qStyle
+      : ((sStyle === 'pixel' || sStyle === 'mira') ? sStyle : defStyle);
+    document.documentElement.setAttribute('data-style', resolvedStyle);
+  } catch (e) {}
+})();
+</script>
+<link rel="stylesheet" href="./styles.css" />
+</head>
+<body id="top">
+<header class="topbar" id="topbar" data-scrolled="false">
+  <div class="topbar-inner">
+    <a class="brand-wrap" href="#top" aria-label="返回顶部">
+      <svg class="brand-logo icon-modern" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M8.5 14.2c1.2 1.8 4.9 1.9 6.8-.3 1.4-1.6 1.2-4.6-.8-6-1.9-1.3-4.9-.8-6.1 1.1-.8 1.3-.7 3.7.1 5.2Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.6"/>
+        <circle cx="14.2" cy="10.2" r="1.1" fill="currentColor"/>
+      </svg>
+      <svg class="brand-logo icon-pixel" width="18" height="18" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="7" y="1" width="2" height="2"/>
+        <rect x="6" y="3" width="2" height="2"/>
+        <rect x="4" y="5" width="9" height="2"/>
+        <rect x="2" y="7" width="12" height="4"/>
+        <rect x="1" y="9" width="2" height="2"/>
+        <rect x="1" y="11" width="1" height="2"/>
+        <rect x="4" y="11" width="8" height="2"/>
+        <rect x="5" y="13" width="3" height="1"/>
+        <rect x="10" y="7" width="2" height="1" fill="var(--bg)"/>
+        <rect x="6" y="11" width="4" height="1" fill="var(--bg)"/>
+      </svg>
+      <span class="brand-wordmark">__SITE_TITLE__</span>
+    </a>
+    <nav class="top-actions" aria-label="主导航">
+      <a class="nav-link" href="#demos">示例</a>
+      <a class="nav-link" href="#install">安装</a>
+      <button type="button" class="ghost-btn icon-btn style-btn" id="style-toggle" aria-label="切换为像素风格" aria-pressed="false" title="切换为像素风格">
+        <span class="style-px-icon" aria-hidden="true">
+          <span class="st-sq st-sq-1"></span>
+          <span class="st-sq st-sq-2"></span>
+          <span class="st-sq st-sq-3"></span>
+          <span class="st-sq st-sq-4"></span>
+        </span>
+      </button>
+      <button type="button" class="theme-coin-btn" id="theme-toggle" aria-label="切换为深色主题" aria-pressed="false" title="切换为深色主题">
+        <span class="coin-shadow" aria-hidden="true"></span>
+        <span class="theme-coin-rotor" aria-hidden="true">
+          <span class="coin-edge"></span>
+          <span class="coin-face coin-front">
+            <svg class="icon-modern" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <svg class="coin-svg icon-pixel" width="32" height="32" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+              <g fill="#6e4e18">
+                <rect x="5" y="0" width="6" height="1"/><rect x="3" y="1" width="2" height="1"/><rect x="11" y="1" width="2" height="1"/>
+                <rect x="2" y="2" width="1" height="1"/><rect x="13" y="2" width="1" height="1"/>
+                <rect x="1" y="3" width="1" height="2"/><rect x="14" y="3" width="1" height="2"/>
+                <rect x="0" y="5" width="1" height="6"/><rect x="15" y="5" width="1" height="6"/>
+                <rect x="1" y="11" width="1" height="2"/><rect x="14" y="11" width="1" height="2"/>
+                <rect x="2" y="13" width="1" height="1"/><rect x="13" y="13" width="1" height="1"/>
+                <rect x="3" y="14" width="2" height="1"/><rect x="11" y="14" width="2" height="1"/><rect x="5" y="15" width="6" height="1"/>
+              </g>
+              <g fill="#fbf0cd">
+                <rect x="5" y="1" width="6" height="1"/><rect x="3" y="2" width="10" height="1"/>
+                <rect x="2" y="3" width="12" height="2"/><rect x="1" y="5" width="14" height="6"/>
+                <rect x="2" y="11" width="12" height="2"/><rect x="3" y="13" width="10" height="1"/><rect x="5" y="14" width="6" height="1"/>
+              </g>
+              <g fill="#fffdf3">
+                <rect x="5" y="1" width="6" height="1"/><rect x="3" y="2" width="2" height="1"/>
+                <rect x="2" y="3" width="1" height="2"/><rect x="1" y="5" width="1" height="6"/>
+              </g>
+              <g fill="#e2c374">
+                <rect x="5" y="14" width="6" height="1"/><rect x="11" y="13" width="2" height="1"/>
+                <rect x="13" y="11" width="1" height="2"/><rect x="14" y="5" width="1" height="6"/>
+              </g>
+              <g fill="#a1560b">
+                <rect x="6" y="6" width="4" height="4"/>
+                <rect x="7" y="3" width="2" height="2"/><rect x="7" y="11" width="2" height="2"/>
+                <rect x="3" y="7" width="2" height="2"/><rect x="11" y="7" width="2" height="2"/>
+                <rect x="4" y="4" width="1" height="1"/><rect x="11" y="4" width="1" height="1"/>
+                <rect x="4" y="11" width="1" height="1"/><rect x="11" y="11" width="1" height="1"/>
+              </g>
+            </svg>
+          </span>
+          <span class="coin-face coin-back">
+            <svg class="icon-modern" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+            </svg>
+            <svg class="coin-svg icon-pixel" width="32" height="32" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+              <g fill="#6892e6">
+                <rect x="5" y="0" width="6" height="1"/><rect x="3" y="1" width="2" height="1"/><rect x="11" y="1" width="2" height="1"/>
+                <rect x="2" y="2" width="1" height="1"/><rect x="13" y="2" width="1" height="1"/>
+                <rect x="1" y="3" width="1" height="2"/><rect x="14" y="3" width="1" height="2"/>
+                <rect x="0" y="5" width="1" height="6"/><rect x="15" y="5" width="1" height="6"/>
+                <rect x="1" y="11" width="1" height="2"/><rect x="14" y="11" width="1" height="2"/>
+                <rect x="2" y="13" width="1" height="1"/><rect x="13" y="13" width="1" height="1"/>
+                <rect x="3" y="14" width="2" height="1"/><rect x="11" y="14" width="2" height="1"/><rect x="5" y="15" width="6" height="1"/>
+              </g>
+              <g fill="#1a243d">
+                <rect x="5" y="1" width="6" height="1"/><rect x="3" y="2" width="10" height="1"/>
+                <rect x="2" y="3" width="12" height="2"/><rect x="1" y="5" width="14" height="6"/>
+                <rect x="2" y="11" width="12" height="2"/><rect x="3" y="13" width="10" height="1"/><rect x="5" y="14" width="6" height="1"/>
+              </g>
+              <g fill="#344a7a">
+                <rect x="5" y="1" width="6" height="1"/><rect x="3" y="2" width="2" height="1"/>
+                <rect x="2" y="3" width="1" height="2"/><rect x="1" y="5" width="1" height="6"/>
+              </g>
+              <g fill="#0e1424">
+                <rect x="5" y="14" width="6" height="1"/><rect x="11" y="13" width="2" height="1"/>
+                <rect x="13" y="11" width="1" height="2"/><rect x="14" y="5" width="1" height="6"/>
+              </g>
+              <g fill="#e2eeff">
+                <rect x="6" y="3" width="3" height="1"/><rect x="5" y="4" width="3" height="1"/>
+                <rect x="4" y="5" width="3" height="1"/><rect x="4" y="6" width="2" height="3"/>
+                <rect x="4" y="9" width="3" height="1"/><rect x="5" y="10" width="3" height="1"/>
+                <rect x="10" y="10" width="2" height="1"/><rect x="6" y="11" width="5" height="1"/>
+                <rect x="7" y="12" width="3" height="1"/>
+              </g>
+              <rect x="10" y="5" width="1" height="1" fill="#f7d674"/>
+            </svg>
+          </span>
+        </span>
+      </button>
+    </nav>
+  </div>
+</header>
+
+<main class="page">
+  <section class="hero" aria-labelledby="hero-heading">
+    <div class="hero-copy">
+      <h1 id="hero-heading"><span style="white-space:nowrap">把本地对话变成</span><wbr><span style="white-space:nowrap">一页易于分享的网页</span></h1>
+      <p class="hero-sub">支持orca与t3code整段或局部导出，自动脱敏</p>
+      <div class="hero-cta-row">
+        <a class="primary-cta" href="#demos">浏览公开示例</a>
+      </div>
+    </div>
+
+    <div class="stage-frame" aria-label="交互阅读预览台">
+      <div class="stage-bar">
+        <div class="stage-meta">
+          <span class="stage-title">限流器架构复盘与并发修补</span>
+          <span class="stage-meta-sub">Orca · 纯净阅读 · 3 轮对话</span>
+        </div>
+        <div class="seg-control" role="tablist" aria-label="预览模式切换">
+          <button type="button" class="seg-tab" role="tab" id="tab-clean" aria-selected="true" aria-controls="panel-clean" data-stage-tab="clean">纯净阅读</button>
+          <button type="button" class="seg-tab" role="tab" id="tab-range" aria-selected="false" aria-controls="panel-range" data-stage-tab="range">局部截取</button>
+          <button type="button" class="seg-tab" role="tab" id="tab-redact" aria-selected="false" aria-controls="panel-redact" data-stage-tab="redact">脱敏对照</button>
+        </div>
+      </div>
+
+      <div class="stage-canvas">
+        <div class="stage-panel" id="panel-clean" role="tabpanel" aria-labelledby="tab-clean">
+          <div class="msg-user-wrap">
+            <div class="msg-user-card">
+              <div class="md-prose">
+                <p>令牌桶在高并发下出现超发，请给出线程安全的扣减实现并说明要点。</p>
+              </div>
+            </div>
+            <div class="msg-user-time">14:18</div>
+          </div>
+          <div class="msg-assistant">
+            <div class="msg-asst-meta">
+              __ORCA_MARK_SVG__
+              <span class="asst-name">Orca</span>
+              <span class="asst-provider">Claude · 14:19</span>
+            </div>
+            <div class="md-prose">
+              <p>将补充令牌与扣减放进同一把互斥锁，避免多线程同时读到旧余额。以下为精简实现：</p>
+              <div class="code-block">
+                <div class="code-head">
+                  <span class="code-lang">python</span>
+                  <button type="button" class="copy-btn" data-copy aria-label="复制代码">__COPY_ICON_SVG__<span>复制</span></button>
+                </div>
+                <pre><code class="language-python">def allow_request(bucket: TokenBucket, now: float) -&gt; bool:
+    with bucket.lock:
+        bucket.refill(now)
+        return bucket.consume(1)</code></pre>
+              </div>
+              <p>纯净模式省略冗余工具输出，只保留提问、结论与可复制代码块。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="stage-panel" id="panel-range" role="tabpanel" aria-labelledby="tab-range" hidden>
+          <div class="range-overview">
+            <p class="stage-lead">只分享真正有价值的对话轮次区间，前后寒暄与末尾导出指令会自动剔除。</p>
+            <ol class="turn-strip" aria-label="对话轮次区间示意">
+              <li class="turn-row is-muted">
+                <span class="turn-idx">第 1 轮</span>
+                <span class="turn-q">先帮我拉取最新代码并跑一遍基础单测</span>
+                <span class="turn-state">已跳过</span>
+              </li>
+              <li class="turn-row is-picked">
+                <span class="turn-idx">第 2 轮</span>
+                <span class="turn-q">帮我设计令牌桶限流器的并发加锁方案</span>
+                <span class="turn-state">起点</span>
+              </li>
+              <li class="turn-row is-picked">
+                <span class="turn-idx">第 3 轮</span>
+                <span class="turn-q">补充时间回拨场景下的单调时钟修复</span>
+                <span class="turn-state">已包含</span>
+              </li>
+              <li class="turn-row is-picked">
+                <span class="turn-idx">第 4 轮</span>
+                <span class="turn-q">给出并发竞态回归测试并验证全部通过</span>
+                <span class="turn-state">终点</span>
+              </li>
+              <li class="turn-row is-muted">
+                <span class="turn-idx">第 5 轮</span>
+                <span class="turn-q">把刚才限流器那几轮整理成网页发出来</span>
+                <span class="turn-state">自动剔除</span>
+              </li>
+            </ol>
+            <div class="code-block">
+              <div class="code-head">
+                <span class="code-lang">bash</span>
+                <button type="button" class="copy-btn" data-copy aria-label="复制代码">__COPY_ICON_SVG__<span>复制</span></button>
+              </div>
+              <pre><code class="language-bash">python3 scripts/share_session.py publish --session current --from "限流器并发" --to "回归测试"</code></pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="stage-panel" id="panel-redact" role="tabpanel" aria-labelledby="tab-redact" hidden>
+          <div class="redact-bar">
+            <p class="stage-lead">密钥、私密主机地址、邮箱与本机用户路径在离开本机前自动替换（合成示意）：</p>
+            <div class="seg-control seg-compact" role="group" aria-label="脱敏视图切换">
+              <button type="button" class="seg-tab" aria-pressed="true" data-redact-view="after">脱敏结果</button>
+              <button type="button" class="seg-tab" aria-pressed="false" data-redact-view="before">原始样本</button>
+            </div>
+          </div>
+          <div class="code-block" data-redact-block="after">
+            <div class="code-head">
+              <span class="code-lang">env</span>
+              <button type="button" class="copy-btn" data-copy aria-label="复制代码">__COPY_ICON_SVG__<span>复制</span></button>
+            </div>
+            <pre><code class="language-text">OPENAI_API_KEY=[REDACTED:OPENAI_KEY]
+DEPLOY_TARGET=ssh deploy@[REDACTED:IP]
+SOURCE_PATH=~/workspace/rate_limiter.py
+ALERT_MAIL=[REDACTED:EMAIL]</code></pre>
+          </div>
+          <div class="code-block" data-redact-block="before" hidden>
+            <div class="code-head">
+              <span class="code-lang">env</span>
+              <button type="button" class="copy-btn" data-copy aria-label="复制代码">__COPY_ICON_SVG__<span>复制</span></button>
+            </div>
+            <pre><code class="language-text">OPENAI_API_KEY=sk-demo-98a7b6c5d4e3f2a1b0c9d8e7f6
+DEPLOY_TARGET=ssh deploy@192.0.2.42
+SOURCE_PATH=/Users/alex/workspace/rate_limiter.py
+ALERT_MAIL=dev-alerts@example.org</code></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section capabilities" aria-labelledby="cap-heading">
+    <div class="cap-grid">
+      <div class="cap-intro">
+        <h2 id="cap-heading">为技术对话打磨的静态分享</h2>
+        <p class="cap-desc">不依赖后端数据库，也不加载外部资源，每一次导出都是自包含的轻量网页包。</p>
+        <div class="accent-rule" aria-hidden="true"></div>
+      </div>
+      <div class="cap-list">
+        <article class="cap-item">
+          <h3>双宿主读取与按段截取</h3>
+          <p>同时兼容 Orca 会话与 T3 Code 线程，支持按提问关键词、指定日期或整段导出，并自动移除末尾触发分享的指令轮次。</p>
+        </article>
+        <article class="cap-item">
+          <h3>发前自动脱敏与包装清理</h3>
+          <p>自动替换常见 API 密钥、私密主机地址、邮箱与个人主目录路径，并剥离内部系统提示包装，减少敏感信息误发风险。</p>
+        </article>
+        <article class="cap-item">
+          <h3>Mira 与 Pixel 双视觉皮肤</h3>
+          <p>默认采用暖纸点阵编辑排版，点击顶栏按钮即可实时跃迁至点阵字全像素模式，并附带目录跳转、书签标记与原图灯箱。</p>
+        </article>
+        <article class="cap-item">
+          <h3>纯静态隔离托管与不可收录</h3>
+          <p>主页部署在独立的 <code>_site/</code> 目录，普通分享使用随机高熵路径发布，全站默认拒绝搜索引擎收录，随时支持原地更新或撤销。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section demos" id="demos" aria-labelledby="demos-heading">
+    <div class="section-head">
+      <h2 id="demos-heading">精选公开示例</h2>
+      <p class="section-sub">以下示例由站长在本地配置中显式挑选，打开时自动延续当前视觉皮肤与主题。</p>
+    </div>
+    __DEMOS_HTML__
+  </section>
+
+  <section class="section install" id="install" aria-labelledby="install-heading">
+    <div class="install-grid">
+      <div class="install-intro">
+        <h2 id="install-heading">安装与自托管</h2>
+        <p>安装 Skill 后即可在 Orca 或 T3 Code 中直接导出本地预览、推送至自有 SSH 静态主机，并将本主页原子部署到站点根路径。</p>
+        <p class="install-link-wrap">
+          <a class="text-link" href="__REPO_URL__" target="_blank" rel="noopener noreferrer">查看 GitHub 仓库 ↗</a>
+        </p>
+      </div>
+      <div class="install-commands">
+        <div class="code-block">
+          <div class="code-head">
+            <span class="code-lang">安装 skill</span>
+            <button type="button" class="copy-btn" data-copy aria-label="复制安装命令">__COPY_ICON_SVG__<span>复制</span></button>
+          </div>
+          <pre><code class="language-bash">npx skills add BAIMOoo/skills --skill session-share</code></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-head">
+            <span class="code-lang">导出并发布会话</span>
+            <button type="button" class="copy-btn" data-copy aria-label="复制发布命令">__COPY_ICON_SVG__<span>复制</span></button>
+          </div>
+          <pre><code class="language-bash">python3 scripts/share_session.py publish --session current --all --json</code></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-head">
+            <span class="code-lang">预览与部署主页</span>
+            <button type="button" class="copy-btn" data-copy aria-label="复制主页部署命令">__COPY_ICON_SVG__<span>复制</span></button>
+          </div>
+          <pre><code class="language-bash">python3 scripts/share_session.py preview-home --json
+python3 scripts/share_session.py publish-home --json</code></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <span>__SITE_TITLE__ · 纯静态自托管会话分享</span>
+    <span><a class="footer-link" href="__REPO_URL__" target="_blank" rel="noopener noreferrer">GitHub</a> · 不收录于搜索引擎</span>
+  </footer>
+</main>
+
+<div class="share-toast" id="share-toast" role="status" aria-live="polite"></div>
+<canvas class="vt-wave" id="vt-wave" aria-hidden="true"></canvas>
+<script src="./app.js" defer></script>
+</body>
+</html>

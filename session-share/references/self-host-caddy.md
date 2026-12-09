@@ -1,6 +1,6 @@
 # Self-Hosting with SSH + Caddy
 
-This guide sets up a zero-backend static hosting target on any Linux server running Caddy (v2.6+ or newer).
+This guide sets up a zero-backend static hosting target for Session Share (`session-share`) on any Linux server running Caddy (v2.6+ or newer). Default paths such as `/srv/orcashare` and `~/.orca/session-share.json` are kept for backwards compatibility with existing deployments.
 
 ## 1. Prepare Static Root on the Server
 
@@ -30,16 +30,24 @@ Save a dedicated Caddy drop-in (e.g. `/etc/caddy/orcashare.caddy`) and import it
 share.example.com {
 	encode zstd gzip
 
-	@root path /
-	handle @root {
-		header X-Robots-Tag "noindex, nofollow, noarchive"
-		respond "Not Found" 404
-	}
-
 	@robots path /robots.txt
 	handle @robots {
 		root * /srv/orcashare
 		header Content-Type "text/plain; charset=utf-8"
+		header X-Robots-Tag "noindex, nofollow, noarchive"
+		file_server
+	}
+
+	# Optional: serve the isolated homepage deployed via `publish-home` to /srv/orcashare/_site/.
+	# To keep `/` returning 404 instead, replace this block with `@root path /` -> `respond "Not Found" 404`.
+	@home path / /index.html /styles.css /app.js /assets/*
+	handle @home {
+		root * /srv/orcashare/_site
+		header X-Robots-Tag "noindex, nofollow, noarchive"
+		header X-Content-Type-Options "nosniff"
+		header Referrer-Policy "no-referrer"
+		header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		header Content-Security-Policy "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"
 		file_server
 	}
 
@@ -94,4 +102,13 @@ python3 scripts/share_session.py init-config \
   --ssh-key ~/.ssh/<key_file> \
   --ssh-remote-dir /srv/orcashare \
   --base-url https://share.example.com
+```
+
+## 4. Preview & Deploy Optional Homepage (`_site/`)
+
+`publish-home` unpacks each release into `/srv/orcashare/._site_rel.*` and atomically swaps `/srv/orcashare/_site` via a single relative symlink replacement (`mv -Tf`, zero read window for Caddy), cleaning up the previous release without ever touching `/<12-64-char-slug>/` share directories or `/srv/orcashare/robots.txt`. Because `_site` is 5 characters long and `._site_rel.*` begins with a dot, direct requests to `/_site/...` or `/._site_rel...` fall through to `404` while `/` and its static assets map cleanly via `@home`:
+
+```bash
+python3 scripts/share_session.py preview-home --json
+python3 scripts/share_session.py publish-home --json
 ```

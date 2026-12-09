@@ -12,7 +12,7 @@
 | [code-review-loop](code-review-loop/SKILL.md) | 按轮次修复、验证和复审，直至 Standards 与 Spec 均无待修复项。依赖 Matt Pocock 的 [mattpocock-skills:code-review](https://github.com/mattpocock/skills/blob/main/skills/engineering/code-review/SKILL.md) |
 | [doc-concise](doc-concise/SKILL.md) | 精简现有教程、配置说明和知识文档，在保留关键信息与可操作性的基础上消除重复、理顺结构 |
 | [first-principles-review](first-principles-review/SKILL.md) | 复核已有分析与结论，区分事实、推断、假设和未知，识别幻觉与推理错误 |
-| [orca-session-share](orca-session-share/SKILL.md) | 导出并分享 Orca 会话（Native Chat / Bot / CLI / 配对远端主机）与 T3 Code 线程，可按原话选取范围（如「从帮我设计限流器到修复 XXX」「只要今天的」），生成默认现代风格 Mira（支持细密像素浪花切换至全点阵字体、像素 Chrome 与像素图预览）、自带脱敏、截图灯箱、内嵌可视化与缩略目录的静态网页链接 |
+| [session-share](session-share/SKILL.md) | Session Share：导出并分享 Orca 会话（Native Chat / Bot / CLI / 配对远端主机）与 T3 Code 线程，支持按原话选取范围、纯静态四态产品主页生成与 `_site/` 隔离部署，默认现代风格 Mira（支持细密像素浪花切换至全点阵字体、像素 Chrome 与像素图预览）、自带脱敏、截图灯箱、内嵌可视化与缩略目录 |
 | [skills-manager](skills-manager/SKILL.md) | 用一份真身统一管理多个客户端的用户级技能库（Windows 用 Junction，macOS 用 symlink），含巡检与收编脚本 |
 
 ### 来源与依赖说明

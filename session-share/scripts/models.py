@@ -1,4 +1,4 @@
-"""Shared data models for orca-session-share."""
+"""Shared data models for session-share."""
 
 from __future__ import annotations
 

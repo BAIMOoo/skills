@@ -1,4 +1,4 @@
-"""Sanitize, filter, and redact Orca sessions prior to HTML rendering."""
+"""Sanitize, filter, and redact Orca or T3 Code sessions prior to HTML rendering."""
 
 from __future__ import annotations
 
@@ -228,7 +228,7 @@ def _should_keep_item(item: ChatItem, mode: str) -> bool:
     return False
 
 
-_SHARE_KEYWORDS = ("分享", "公网链接", "share", "orca-session-share")
+_SHARE_KEYWORDS = ("分享", "公网链接", "share", "session-share", "orca-session-share")
 _SHARE_SCRIPT = "share_session.py"
 
 

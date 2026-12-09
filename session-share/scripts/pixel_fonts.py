@@ -1,4 +1,4 @@
-"""Embedded SIL Open Font License (OFL) 1.1 pixel fonts for orca-session-share.
+"""Embedded SIL Open Font License (OFL) 1.1 pixel fonts for session-share.
 
 Bundled Fonts (Latin subset WOFF2, self-contained inline data URIs):
 - Pixelify Sans Variable (wght 400..700): Copyright 2023 The Pixelify Sans Project Authors (Stefie Justprince).

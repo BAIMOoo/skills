@@ -259,6 +259,27 @@ class TestTrailingShareTurns(unittest.TestCase):
         self.assertEqual(report.stripped_trailing_turns, 0)
         self.assertEqual(build_turns(clean)[-1].question, "导出 CSV 的按钮报错了")
 
+    def test_session_share_and_legacy_orca_session_share_triggers_are_stripped(self) -> None:
+        self.assertIn("session-share", sanitizer._SHARE_KEYWORDS)
+        self.assertIn("orca-session-share", sanitizer._SHARE_KEYWORDS)
+        for trigger in ("/session-share", "/orca-session-share"):
+            doc = make_doc(CONVERSATION + [(trigger, "已生成分享链接。", _ms(2026, 12, 9, 9))])
+            clean, report = sanitizer.sanitize_session(doc, strip_last_turn=True)
+            self.assertEqual(report.stripped_trailing_turns, 1, trigger)
+            self.assertEqual(build_turns(clean)[-1].question, CONVERSATION[-1][0], trigger)
+
+            doc_exchange = make_doc(
+                CONVERSATION
+                + [
+                    (trigger, "要分享哪一段？", _ms(2026, 12, 9, 9)),
+                    ("从限流器到修复并发", "", _ms(2026, 12, 9, 9, 1)),
+                ]
+            )
+            _ran_skill(doc_exchange, trigger)
+            clean_ex, report_ex = sanitizer.sanitize_session(doc_exchange, strip_last_turn=True)
+            self.assertEqual(report_ex.stripped_trailing_turns, 2, trigger)
+            self.assertEqual(build_turns(clean_ex)[-1].question, CONVERSATION[-1][0], trigger)
+
 
 T3_SCHEMA = """
 CREATE TABLE orchestration_v2_projection_threads (
@@ -571,7 +592,15 @@ class TestRangeCli(_LocalTzMixin, _T3Case):
         self.assertEqual(rc, 0, data)
         self.assertEqual((data["range"]["from"], data["range"]["to"], data["range"]["total"]), (2, 5, 6))
         html = (out / "index.html").read_text(encoding="utf-8")
-        for expected in ("令牌桶", "用哪个测试框架", "已加锁并补充并发测试", "T3 Code"):
+        for expected in (
+            "令牌桶",
+            "用哪个测试框架",
+            "已加锁并补充并发测试",
+            "T3 Code",
+            "<title>限流器设计 | Session Share</title>",
+            '<span class="brand-wordmark">Session Share</span>',
+            '<a class="doc-footer-home" href="/">Session Share</a> · T3 Code · Claude · 纯净对话',
+        ):
             self.assertIn(expected, html)
         for unexpected in ("介绍一下这个项目", "天气不错", "分享出去", "Delegated task finished"):
             self.assertNotIn(unexpected, html)

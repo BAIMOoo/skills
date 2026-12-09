@@ -1,9 +1,9 @@
 ---
-name: orca-session-share
+name: session-share
 description: Share Orca or T3 Code conversations, whole or a chosen range of turns, as self-contained redacted web pages. Use when the user asks to share or export this session or a past one (to HTML or a public link), share only part of it (from one question to another, or just today's turns), preview before publishing, or update, list, or revoke a shared link.
 ---
 
-# Orca Session Share
+# Session Share
 
 Export an Orca session or a T3 Code thread to a self-contained static HTML bundle (`index.html`, `./assets/`, `./visuals/`) with secret/path redaction, image lightbox, and table of contents, then publish, update, or revoke it via the configured publisher.
 
@@ -48,3 +48,7 @@ If `~/.orca/session-share.json` does not exist yet, read [references/publishers.
    - List active shares: `ledger --json` (`--all` includes revoked).
    - Refresh a link at the same URL: `update <slug> --json`. It keeps the shared range: fixed endpoints stay fixed, while `--all`, `--to last`, and `--date` shares take in new turns that fit. Range flags on `update` replace the range.
    - Delete a published bundle from the host: `revoke <slug> --json`.
+6. **Preview or deploy the optional homepage site (`_site/`)**
+   - Render locally to inspect before deploying: `preview-home [--out <preview-root>] [--style mira|pixel] --json` (always writes into `<preview-root>/_site/` without touching sibling share folders).
+   - Deploy atomically to `<remoteDir>/_site/` without touching `/<slug>/` shares: `publish-home [--publisher ssh-static|local-preview] [--style mira|pixel] --json`.
+   - Curated demos are read only from `homepage.featuredSlugs` (resolved strictly against `active` ledger entries) and `homepage.featuredItems` in `~/.orca/session-share.json`; unlisted shares are never auto-listed. After revoking a featured share, re-run `publish-home` to refresh the static homepage. See [references/publishers.md](references/publishers.md) and [references/self-host-caddy.md](references/self-host-caddy.md).
