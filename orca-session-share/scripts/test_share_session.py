@@ -121,6 +121,7 @@ class TestSanitizer(unittest.TestCase):
             + "MIIEowIBAAKCAQEAtest\n"
             + "-----END " + "RSA PRIVATE KEY-----\n"
         )
+        fake_priv_ip = "10." + "12.34.56"
         raw = (
             f"key={fake_openai}\n"
             f"gh={fake_gh}\n"
@@ -131,6 +132,8 @@ class TestSanitizer(unittest.TestCase):
             "url=https://alice:" + "s3cr3tPass@example.com/repo.git\n"
             "win=C:\\Users\\alice_dev\\project\\file.py\n"
             "unix=/Users/bob/work/app.ts and /home/carol/app\n"
+            f"ip=198.18.42.9 and {fake_priv_ip}; keep=127.0.0.1,223.5.5.5,192.0.2.10,v1.2.3.4\n"
+            "mail=ops@corp-demo.org handle=@Mirasim_ADE\n"
             + fake_pem
         )
         cleaned = sanitizer.redact_text(raw, report)
@@ -143,9 +146,20 @@ class TestSanitizer(unittest.TestCase):
         self.assertNotIn("alice_dev", cleaned)
         self.assertNotIn("/Users/bob", cleaned)
         self.assertNotIn("/home/carol", cleaned)
+        self.assertNotIn("198.18.42.9", cleaned)
+        self.assertNotIn(fake_priv_ip, cleaned)
+        self.assertIn("[REDACTED:IP]", cleaned)
+        self.assertIn("127.0.0.1", cleaned)
+        self.assertIn("223.5.5.5", cleaned)
+        self.assertIn("192.0.2.10", cleaned)
+        self.assertIn("v1.2.3.4", cleaned)
+        self.assertNotIn("ops@corp-demo.org", cleaned)
+        self.assertIn("[REDACTED:EMAIL]", cleaned)
+        self.assertIn("@Mirasim_ADE", cleaned)
+        self.assertIn("@example.com", cleaned)
         self.assertNotIn("MIIEowIBAAKCAQEAtest", cleaned)
         self.assertIn("~/work/app.ts", cleaned)
-        self.assertGreaterEqual(report.total_redactions, 9)
+        self.assertGreaterEqual(report.total_redactions, 12)
 
     def test_orca_wrappers_and_links(self) -> None:
         report = sanitizer.RedactionReport(enabled=True)
@@ -154,12 +168,16 @@ class TestSanitizer(unittest.TestCase):
             "[Orca: your other chats active in the last 48 h]\n"
             "<<<\nchat:abc title\n>>>\n\n"
             "[Orca: if you asked your owner a question]\n\n"
+            "orcaTabId: structured-agent-session-11111111-2222-3333-4444-555555555555\n"
+            "tabKind: chat\n"
+            "orcaSessionId: 11111111-2222-3333-4444-555555555555\n\n"
             "请帮我查看 [notes.md](file:///C:/Users/alice/notes.md#L10-L20) 和 [任务](item:184)\n"
             "</USER_REQUEST>"
         )
         unwrapped = sanitizer.strip_orca_wrappers(wrapped, report)
         self.assertTrue(unwrapped.startswith("请帮我查看"))
-        self.assertEqual(report.stripped_system_wrappers, 2)
+        self.assertNotIn("orcaTabId:", unwrapped)
+        self.assertEqual(report.stripped_system_wrappers, 5)
         linked = sanitizer.neutralize_local_file_links(unwrapped)
         self.assertNotIn("file:///", linked)
         self.assertIn("`notes.md#L10-L20`", linked)
@@ -221,7 +239,7 @@ class TestReaderAndRenderer(unittest.TestCase):
                         "kind": "message",
                         "role": "user",
                         "blocks": [
-                            {"type": "text", "text": "[Image #1] Hello C:\\Users\\devuser\\repo"},
+                            {"type": "text", "text": "[Image #1] Hello C:\\Users\\devuser\\repo [Image #1]"},
                             {"type": "image-ref", "path": str(self.img1), "alt": "screenshot"},
                         ],
                     },
@@ -310,9 +328,20 @@ class TestReaderAndRenderer(unittest.TestCase):
                 }),
                 None, None,
             ),
+            # Internal Orca mail user message & silent NO_REPLY assistant turn (stripped in clean mode)
+            (
+                self.sid, self.epoch, "mail1", 12, 1, 12, 0, 0, 1, 0, "message", "user", "t_mail", "turn_mail", 0,
+                json.dumps({"observedAt": 1796700011500, "body": {"kind": "message", "role": "user", "blocks": [{"type": "text", "text": "──── From: ORCA:ITEMS (orca:items) (status) ────\nSubject: Internal"}]}}),
+                None, None,
+            ),
+            (
+                self.sid, self.epoch, "nr1", 13, 1, 13, 0, 0, 1, 0, "message", "assistant", "t_mail", "turn_mail", 0,
+                json.dumps({"observedAt": 1796700011600, "body": {"kind": "message", "role": "assistant", "blocks": [{"type": "text", "text": "NO_REPLY"}]}}),
+                None, None,
+            ),
             # Trailing trigger turn (share command)
             (
-                self.sid, self.epoch, "u2", 12, 1, 12, 0, 0, 1, 0, "message", "user", "t2", "turn2", 0,
+                self.sid, self.epoch, "u2", 14, 1, 14, 0, 0, 1, 0, "message", "user", "t2", "turn2", 0,
                 json.dumps({"observedAt": 1796700012000, "body": {"kind": "message", "role": "user", "blocks": [{"type": "text", "text": "请把当前会话分享为公网链接"}]}}),
                 None, None,
             ),
@@ -350,11 +379,14 @@ class TestReaderAndRenderer(unittest.TestCase):
         self.assertEqual(len(clean_doc.visuals), 1)
         self.assertNotIn("devuser", clean_doc.items[0].text)
         self.assertFalse(clean_doc.items[0].text.startswith("[Image #1]"))
+        self.assertFalse(clean_doc.items[0].text.endswith("[Image #1]"))
 
         # Render HTML bundle
         out_dir = self.root / "bundle"
         renderer.render_bundle(clean_doc, out_dir, mode="clean")
         index_html = (out_dir / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("ORCA:ITEMS", index_html)
+        self.assertNotIn("NO_REPLY", index_html)
         self.assertIn("<!DOCTYPE html>", index_html)
         self.assertIn('<meta name="robots" content="noindex, nofollow, noarchive"', index_html)
         self.assertNotIn("<script>alert(1)</script>", index_html)

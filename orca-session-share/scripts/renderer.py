@@ -1813,6 +1813,7 @@ html.dark .seg-thumb {{
   background: var(--inline-code-bg);
   padding: 1.5px 5px;
   border-radius: 5px;
+  overflow-wrap: anywhere;
 }}
 .md-prose blockquote {{
   margin: 12px 0 16px;
@@ -1889,6 +1890,7 @@ html.dark .seg-thumb {{
   background: none;
   padding: 0;
   font-size: inherit;
+  overflow-wrap: normal;
 }}
 .hl-kw {{ color: var(--hl-kw); font-weight: 500; }}
 .hl-str {{ color: var(--hl-str); }}

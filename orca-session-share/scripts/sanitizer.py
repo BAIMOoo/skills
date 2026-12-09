@@ -18,9 +18,31 @@ _ORCA_WRAPPER_BLOCK_RE = re.compile(
     re.MULTILINE,
 )
 _ORCA_WRAPPER_LINE_RE = re.compile(r"^\s*\[Orca:[^\r\n]+\]\s*(?:\r?\n)*")
+_ORCA_MEMORY_BLOCK_RE = re.compile(
+    r"^\s*\[Your (?:MEMORY|SOUL)\.md [^\]]+\]\s*(?:\r?\n)*(?:<<<[\s\S]*?>>>\s*(?:\r?\n)*)?",
+    re.MULTILINE,
+)
+_ORCA_TAB_META_RE = re.compile(
+    r"^(?:orcaTabId|tabKind|orcaSessionId):\s*[^\r\n]+\s*(?:\r?\n)*",
+    re.IGNORECASE,
+)
+_ORCA_INTERNAL_MAIL_RE = re.compile(r"^\s*(?:─{3,}|-{3,})\s*From:\s*ORCA:", re.IGNORECASE)
 _USER_REQ_OPEN_RE = re.compile(r"^\s*<USER_REQUEST>\s*(?:\r?\n)*")
 _USER_REQ_CLOSE_RE = re.compile(r"(?:\r?\n)*\s*</USER_REQUEST>\s*$")
 _LEADING_IMAGE_TAG_RE = re.compile(r"^(?:\[Image #\d+\]\s*)+")
+_TRAILING_IMAGE_TAG_RE = re.compile(r"(?:\s*\[Image #\d+\])+$")
+
+_IPV4_RE = re.compile(
+    r"(?<![0-9A-Za-z._])((?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})(?![0-9.])"
+)
+_BENIGN_IPV4 = frozenset({"1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "9.9.9.9", "114.114.114.114", "223.5.5.5", "223.6.6.6"})
+_BENIGN_IPV4_PREFIXES = ("127.", "0.", "192.0.2.", "198.51.100.", "203.0.113.", "255.255.255.")
+_EMAIL_RE = re.compile(
+    r"(?<![A-Za-z0-9._%+/-])([A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+))(?![A-Za-z0-9._%+-])"
+)
+_BENIGN_EMAIL_DOMAINS = frozenset(
+    {"example.com", "example.org", "example.net", "localhost", "test.com", "test.local", "users.noreply.github.com"}
+)
 
 _MD_FILE_LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\((file:///[^)\s]+)\)")
 _MD_ITEM_LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\(item:(\d+)\)")
@@ -93,17 +115,18 @@ def strip_orca_wrappers(text: str, report: RedactionReport) -> str:
     changed = True
     while changed:
         changed = False
-        new_out, n1 = _ORCA_WRAPPER_BLOCK_RE.subn("", out, count=1)
-        if n1:
-            report.stripped_system_wrappers += n1
-            out = new_out
-            changed = True
-            continue
-        new_out, n2 = _ORCA_WRAPPER_LINE_RE.subn("", out, count=1)
-        if n2:
-            report.stripped_system_wrappers += n2
-            out = new_out
-            changed = True
+        for pat in (
+            _ORCA_WRAPPER_BLOCK_RE,
+            _ORCA_WRAPPER_LINE_RE,
+            _ORCA_MEMORY_BLOCK_RE,
+            _ORCA_TAB_META_RE,
+        ):
+            new_out, n = pat.subn("", out, count=1)
+            if n:
+                report.stripped_system_wrappers += n
+                out = new_out
+                changed = True
+                break
 
     return out.strip()
 
@@ -131,14 +154,40 @@ def neutralize_local_file_links(text: str) -> str:
     return out
 
 
+def _redact_ipv4(text: str, report: RedactionReport) -> str:
+    def _sub(match: re.Match[str]) -> str:
+        ip = match.group(1)
+        if ip in _BENIGN_IPV4 or ip.startswith(_BENIGN_IPV4_PREFIXES):
+            return ip
+        report.add("IP_ADDRESS", 1)
+        return "[REDACTED:IP]"
+
+    return _IPV4_RE.sub(_sub, text)
+
+
+def _redact_emails(text: str, report: RedactionReport) -> str:
+    def _sub(match: re.Match[str]) -> str:
+        domain = match.group(2).lower()
+        if domain in _BENIGN_EMAIL_DOMAINS:
+            return match.group(0)
+        if text[: match.start()].endswith("[REDACTED:PASSWORD]"):
+            return match.group(0)
+        report.add("EMAIL", 1)
+        return "[REDACTED:EMAIL]"
+
+    return _EMAIL_RE.sub(_sub, text)
+
+
 def redact_text(text: str, report: RedactionReport) -> str:
-    """Apply secret and local home-path redaction rules."""
+    """Apply secret, IPv4, email, and local home-path redaction rules."""
     if not text or not report.enabled:
         return text
     out = text
     for category, pattern, replacement in _REDACTION_RULES:
         out, n = pattern.subn(replacement, out)
         report.add(category, n)
+    out = _redact_ipv4(out, report)
+    out = _redact_emails(out, report)
     return out
 
 
@@ -229,8 +278,15 @@ def sanitize_session(
         if new_item.kind == "message":
             if new_item.role == "user":
                 new_item.text = strip_orca_wrappers(new_item.text, report)
+                if mode != "full" and _ORCA_INTERNAL_MAIL_RE.match(new_item.text):
+                    report.stripped_system_wrappers += 1
+                    continue
                 if new_item.images:
                     new_item.text = _LEADING_IMAGE_TAG_RE.sub("", new_item.text).strip()
+                    new_item.text = _TRAILING_IMAGE_TAG_RE.sub("", new_item.text).strip()
+            elif new_item.role == "assistant":
+                if new_item.text.strip() == "NO_REPLY" and not new_item.images and not new_item.visuals:
+                    continue
             if new_item.role in ("user", "assistant"):
                 new_item.text = neutralize_local_file_links(new_item.text)
             new_item.text = redact_text(new_item.text, report)
