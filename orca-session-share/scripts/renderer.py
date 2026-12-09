@@ -1345,6 +1345,54 @@ html[data-vt-dir="to-light"]::view-transition-new(vt-wave) {{
   -webkit-mask-image: radial-gradient(circle at var(--vt-x, 50%) var(--vt-y, 50%), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 44px), rgba(0, 0, 0, 0.65) calc(var(--vt-p) * var(--vt-r, 150vmax) - 6px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) + 12px));
   mask-image: radial-gradient(circle at var(--vt-x, 50%) var(--vt-y, 50%), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 44px), rgba(0, 0, 0, 0.65) calc(var(--vt-p) * var(--vt-r, 150vmax) - 6px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) + 12px));
 }}
+html[data-vt-dir="to-dark"] .theme-coin-btn,
+html[data-vt-dir="to-light"] .theme-coin-btn {{
+  view-transition-name: theme-coin;
+}}
+html[data-vt-dir="to-dark"] .theme-coin-rotor,
+html[data-vt-dir="to-light"] .theme-coin-rotor,
+html[data-vt-dir="to-dark"] .theme-coin-btn:hover .theme-coin-rotor,
+html[data-vt-dir="to-light"] .theme-coin-btn:hover .theme-coin-rotor {{
+  transition: none !important;
+}}
+html[data-vt-dir="to-dark"]:not(.dark) .theme-coin-rotor,
+html[data-vt-dir="to-light"]:not(.dark) .theme-coin-rotor {{
+  transform: rotateY(0deg) !important;
+}}
+html.dark[data-vt-dir="to-dark"] .theme-coin-rotor,
+html.dark[data-vt-dir="to-light"] .theme-coin-rotor {{
+  transform: rotateY(180deg) !important;
+}}
+::view-transition-group(theme-coin) {{
+  z-index: 20;
+  animation: none;
+}}
+::view-transition-image-pair(theme-coin) {{
+  isolation: auto;
+}}
+@keyframes vt-coin-old-flip {{
+  0% {{ transform: perspective(420px) rotateY(0deg) scale(1) translateY(0); opacity: 1; }}
+  46% {{ transform: perspective(420px) rotateY(86deg) scale(1.18) translateY(-3px); opacity: 1; }}
+  50% {{ transform: perspective(420px) rotateY(90deg) scale(1.18) translateY(-3px); opacity: 0; }}
+  100% {{ transform: perspective(420px) rotateY(180deg) scale(1) translateY(0); opacity: 0; }}
+}}
+@keyframes vt-coin-new-flip {{
+  0% {{ transform: perspective(420px) rotateY(-180deg) scale(1) translateY(0); opacity: 0; }}
+  50% {{ transform: perspective(420px) rotateY(-90deg) scale(1.18) translateY(-3px); opacity: 0; }}
+  52% {{ transform: perspective(420px) rotateY(-84deg) scale(1.18) translateY(-3px); opacity: 1; }}
+  84% {{ transform: perspective(420px) rotateY(10deg) scale(1.04) translateY(0); opacity: 1; }}
+  100% {{ transform: perspective(420px) rotateY(0deg) scale(1) translateY(0); opacity: 1; }}
+}}
+::view-transition-old(theme-coin) {{
+  animation: vt-coin-old-flip 560ms cubic-bezier(0.32, 0.72, 0.28, 1) both;
+  backface-visibility: hidden;
+  mix-blend-mode: normal;
+}}
+::view-transition-new(theme-coin) {{
+  animation: vt-coin-new-flip 560ms cubic-bezier(0.32, 0.72, 0.28, 1) both;
+  backface-visibility: hidden;
+  mix-blend-mode: normal;
+}}
 @keyframes style-icon-flip {{
   0% {{ transform: scale(1); }}
   45% {{ transform: scale(0.78); }}
@@ -1473,7 +1521,8 @@ html.theme-switching .toc-item {{
   background: var(--card);
   color: var(--fg);
   border-radius: 8px;
-  padding: 5px 10px;
+  height: 32px;
+  padding: 0 10px;
   font-size: var(--text-sm);
   font-family: inherit;
   font-weight: 500;
@@ -1484,6 +1533,13 @@ html.theme-switching .toc-item {{
   gap: 6px;
   transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1), transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
 }}
+.icon-btn {{
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 9px;
+}}
 .ghost-btn:hover {{
   background: var(--surface);
   border-color: var(--border-strong);
@@ -1492,7 +1548,6 @@ html.theme-switching .toc-item {{
   transform: scale(0.95);
 }}
 .icon-pixel {{ display: none; }}
-.style-led {{ display: none; }}
 html[data-style="pixel"] .icon-modern {{ display: none; }}
 html[data-style="pixel"] .icon-pixel {{ display: inline-block; }}
 .share-btn .icon-check,
@@ -1567,57 +1622,111 @@ html[data-style="pixel"] .copy-btn[data-copied="true"] .icon-check.icon-pixel {{
   pointer-events: none;
   cursor: default;
 }}
-.segmented-theme {{
+@keyframes coin-flip-to-dark {{
+  0% {{ transform: rotateY(0deg) scale(1) translateY(0); }}
+  36% {{ transform: rotateY(86deg) scale(1.13) translateY(-2.5px); }}
+  54% {{ transform: rotateY(108deg) scale(1.14) translateY(-2.5px); }}
+  82% {{ transform: rotateY(188deg) scale(1.03) translateY(0); }}
+  100% {{ transform: rotateY(180deg) scale(1) translateY(0); }}
+}}
+@keyframes coin-flip-to-light {{
+  0% {{ transform: rotateY(180deg) scale(1) translateY(0); }}
+  36% {{ transform: rotateY(266deg) scale(1.13) translateY(-2.5px); }}
+  54% {{ transform: rotateY(288deg) scale(1.14) translateY(-2.5px); }}
+  82% {{ transform: rotateY(368deg) scale(1.03) translateY(0); }}
+  100% {{ transform: rotateY(360deg) scale(1) translateY(0); }}
+}}
+.theme-coin-btn {{
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-}}
-.seg-thumb {{
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 30px;
-  height: 26px;
-  border-radius: 999px;
-  background: var(--fg);
-  pointer-events: none;
-  transition: transform 260ms var(--ease-spring), background-color 200ms var(--ease-smooth);
-}}
-html.dark .seg-thumb {{
-  transform: translateX(30px);
-}}
-.seg-opt {{
-  position: relative;
-  z-index: 1;
   appearance: none;
   border: 0;
   background: transparent;
-  color: var(--muted-fg);
-  border-radius: 999px;
-  width: 30px;
-  height: 26px;
+  padding: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  cursor: pointer;
+  perspective: 420px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
-  transition: color 180ms var(--ease-smooth);
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
 }}
-.seg-opt svg {{
-  transition: transform 280ms var(--ease-spring);
+.coin-shadow {{
+  display: none;
 }}
-.seg-opt:hover {{ color: var(--fg); }}
-.seg-opt[aria-pressed="true"] {{
-  color: var(--bg);
+.theme-coin-rotor {{
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  transform: rotateY(0deg);
+  transition: transform 420ms var(--ease-spring);
+  will-change: transform;
 }}
-#theme-light[aria-pressed="true"] svg {{
-  transform: rotate(18deg);
+html.dark .theme-coin-rotor {{
+  transform: rotateY(180deg);
 }}
-#theme-dark[aria-pressed="true"] svg {{
-  transform: rotate(-12deg);
+.theme-coin-btn:hover .theme-coin-rotor {{
+  transform: rotateY(22deg) translateY(-1px);
+}}
+html.dark .theme-coin-btn:hover .theme-coin-rotor {{
+  transform: rotateY(158deg) translateY(-1px);
+}}
+.theme-coin-btn:active .theme-coin-rotor,
+.theme-coin-btn.is-pressed .theme-coin-rotor {{
+  transform: rotateY(0deg) scale(0.93);
+}}
+html.dark .theme-coin-btn:active .theme-coin-rotor,
+html.dark .theme-coin-btn.is-pressed .theme-coin-rotor {{
+  transform: rotateY(180deg) scale(0.93);
+}}
+.theme-coin-btn.is-flipping-dark .theme-coin-rotor {{
+  animation: coin-flip-to-dark 580ms var(--ease-out-expo) both;
+}}
+.theme-coin-btn.is-flipping-light .theme-coin-rotor {{
+  animation: coin-flip-to-light 580ms var(--ease-out-expo) both;
+}}
+.coin-edge {{
+  position: absolute;
+  inset: 1px;
+  border-radius: inherit;
+  background: linear-gradient(135deg, #d7b261 0%, #7d96c8 100%);
+  transform: translateZ(0);
+  pointer-events: none;
+}}
+.coin-face {{
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}}
+.coin-front {{
+  background: linear-gradient(145deg, #fffdf7 0%, #f5e8c8 100%);
+  color: #b45309;
+  border: 1.5px solid #d4b06a;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 0 0 2px rgba(212, 176, 106, 0.22),
+    0 2px 6px -2px rgba(138, 86, 16, 0.28);
+  transform: translateZ(1.6px);
+}}
+.coin-back {{
+  background: linear-gradient(145deg, #27324b 0%, #141926 100%);
+  color: #dbeafe;
+  border: 1.5px solid #5979b8;
+  box-shadow:
+    inset 0 1px 0 rgba(186, 212, 255, 0.26),
+    inset 0 0 0 2px rgba(108, 155, 242, 0.20),
+    0 2px 8px -2px rgba(0, 0, 0, 0.55);
+  transform: rotateY(180deg) translateZ(1.6px);
 }}
 .read-progress {{
   position: absolute;
@@ -2620,11 +2729,9 @@ html.dark .seg-thumb {{
 @media (max-width: 640px) {{
   .topbar-inner {{ padding: 0 14px; }}
   .topbar-sep, .topbar-doc-title {{ display: none; }}
-  .top-actions {{ gap: 6px; }}
-  .ghost-btn {{ padding: 5px 8px; gap: 5px; }}
-  .style-btn {{ width: 32px; padding: 5px; justify-content: center; }}
-  .style-btn .style-label,
-  .style-btn .style-led {{ display: none; }}
+  .top-actions {{ gap: 8px; }}
+  .ghost-btn {{ padding: 0 9px; gap: 5px; }}
+  .ghost-btn.icon-btn {{ width: 32px; padding: 0; justify-content: center; }}
   .page-shell {{ padding: 12px 14px 108px; }}
   .doc-header {{ padding: 10px 0 20px; margin-bottom: 20px; }}
   .msg-user-card {{ max-width: 94%; padding: 11px 15px; }}
@@ -2808,6 +2915,12 @@ html[data-style="pixel"] .ghost-btn.is-pressed {{
     inset 2px 2px 0 0 var(--px-bevel-lo),
     inset -2px -2px 0 0 var(--px-bevel-hi);
 }}
+html[data-style="pixel"] .icon-btn {{
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+}}
 html[data-style="pixel"] .style-btn {{
   background: var(--card);
   color: var(--fg);
@@ -2815,26 +2928,15 @@ html[data-style="pixel"] .style-btn {{
 html[data-style="pixel"] .style-btn .icon-pixel {{
   color: var(--accent);
 }}
-html[data-style="pixel"] .style-led {{
-  display: inline-block;
-  width: 4px;
-  height: 4px;
-  background: var(--accent);
-  flex-shrink: 0;
-}}
 @media (max-width: 640px) {{
   html[data-style="pixel"] .ghost-btn {{
     padding: 0 8px;
   }}
-  html[data-style="pixel"] .style-btn {{
+  html[data-style="pixel"] .ghost-btn.icon-btn {{
     width: 28px;
     height: 28px;
     padding: 0;
     justify-content: center;
-  }}
-  html[data-style="pixel"] .style-btn .style-label,
-  html[data-style="pixel"] .style-btn .style-led {{
-    display: none;
   }}
 }}
 html[data-style="pixel"] .share-btn[data-copied="true"] {{
@@ -2849,38 +2951,59 @@ html[data-style="pixel"] .share-btn[data-copied="true"] {{
     inset -2px -2px 0 0 var(--px-user-lo),
     0 4px 0 0 var(--px-user-drop);
 }}
-html[data-style="pixel"] .segmented-theme {{
+html[data-style="pixel"] .theme-coin-btn {{
+  border-radius: 0;
+}}
+html[data-style="pixel"] .coin-shadow {{
+  display: block;
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -2px;
+  height: 2px;
+  background: var(--px-drop);
+  pointer-events: none;
+  transition: transform 120ms steps(2), opacity 120ms steps(2);
+}}
+html[data-style="pixel"] .theme-coin-btn:hover .coin-shadow {{
+  transform: translateY(1px);
+  opacity: 0.78;
+}}
+html[data-style="pixel"] .theme-coin-btn:active .coin-shadow,
+html[data-style="pixel"] .theme-coin-btn.is-pressed .coin-shadow {{
+  opacity: 0;
+}}
+html[data-style="pixel"] .theme-coin-btn:active .theme-coin-rotor,
+html[data-style="pixel"] .theme-coin-btn.is-pressed .theme-coin-rotor {{
+  transform: rotateY(0deg) translateY(2px);
+}}
+html.dark[data-style="pixel"] .theme-coin-btn:active .theme-coin-rotor,
+html.dark[data-style="pixel"] .theme-coin-btn.is-pressed .theme-coin-rotor {{
+  transform: rotateY(180deg) translateY(2px);
+}}
+html[data-style="pixel"] .theme-coin-rotor {{
+  border-radius: 0;
+}}
+html[data-style="pixel"] .coin-edge {{
+  inset: 0;
+  border-radius: 0;
+  background: linear-gradient(180deg, #c99a3b 0%, #6892e6 100%);
+  clip-path: polygon(
+    10px 2px, 22px 2px, 26px 6px, 30px 10px,
+    30px 22px, 26px 26px, 22px 30px, 10px 30px,
+    6px 26px, 2px 22px, 2px 10px, 6px 6px
+  );
+}}
+html[data-style="pixel"] .coin-face {{
+  background: transparent;
   border: 0;
+  box-shadow: none;
   border-radius: 0;
-  padding: 2px;
-  margin: 2px;
-  height: 28px;
-  background: var(--surface);
-  box-shadow:
-    0 -2px 0 0 var(--px-border),
-    0 2px 0 0 var(--px-border),
-    -2px 0 0 0 var(--px-border),
-    2px 0 0 0 var(--px-border),
-    inset 2px 2px 0 0 var(--px-bevel-lo),
-    0 4px 0 0 var(--px-drop);
 }}
-html[data-style="pixel"] .seg-thumb,
-html[data-style="pixel"] .seg-opt {{
-  border-radius: 0;
-  width: 28px;
-  height: 24px;
-}}
-html[data-style="pixel"] .seg-thumb {{
-  box-shadow: inset 2px 2px 0 0 rgba(255, 255, 255, 0.16);
-  transition: transform 160ms steps(4), background-color 140ms steps(2);
-}}
-html.dark[data-style="pixel"] .seg-thumb {{
-  transform: translateX(28px);
-}}
-html[data-style="pixel"] .seg-opt svg,
-html[data-style="pixel"] #theme-light[aria-pressed="true"] svg,
-html[data-style="pixel"] #theme-dark[aria-pressed="true"] svg {{
-  transform: none;
+html[data-style="pixel"] .coin-svg {{
+  display: block;
+  width: 32px;
+  height: 32px;
 }}
 html[data-style="pixel"] .doc-header {{
   border-bottom: 0;
@@ -3162,6 +3285,8 @@ html[data-style="pixel"] .lightbox.open img {{
     opacity: 1 !important;
     transform: none !important;
   }}
+  .theme-coin-btn:hover .theme-coin-rotor {{ transform: rotateY(0deg); }}
+  html.dark .theme-coin-btn:hover .theme-coin-rotor {{ transform: rotateY(180deg); }}
   *, *::before, *::after {{
     transition-duration: 0.01ms !important;
     transition-delay: 0ms !important;
@@ -3199,8 +3324,8 @@ html[data-style="pixel"] .lightbox.open img {{
       <span class="topbar-doc-title" title="{title}">{title}</span>
     </div>
     <div class="top-actions">
-      <button type="button" class="ghost-btn style-btn" id="style-toggle" aria-label="切换风格" aria-pressed="true" title="切换为现代 Mira 风格">
-        <svg class="icon-modern" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <button type="button" class="ghost-btn icon-btn style-btn" id="style-toggle" aria-label="切换为现代 Mira 风格" aria-pressed="true" title="切换为现代 Mira 风格">
+        <svg class="icon-modern" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="3" width="7" height="7" rx="1"></rect>
           <rect x="14" y="3" width="7" height="7" rx="1"></rect>
           <rect x="3" y="14" width="7" height="7" rx="1"></rect>
@@ -3213,11 +3338,9 @@ html[data-style="pixel"] .lightbox.open img {{
           <rect x="2" y="10" width="4" height="4"/>
           <rect x="10" y="10" width="4" height="4"/>
         </svg>
-        <span class="style-led" aria-hidden="true"></span>
-        <span class="style-label">像素</span>
       </button>
-      <button type="button" class="ghost-btn share-btn" id="share-btn" data-share-title="{title}" data-share-summary="{share_summary}" aria-label="复制分享链接与简介" title="复制分享链接与简介">
-        <svg class="icon-share icon-modern" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <button type="button" class="ghost-btn icon-btn share-btn" id="share-btn" data-share-title="{title}" data-share-summary="{share_summary}" aria-label="复制分享链接与简介" title="复制分享链接与简介">
+        <svg class="icon-share icon-modern" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"></path>
           <polyline points="16 6 12 2 8 6"></polyline>
           <line x1="12" y1="2" x2="12" y2="15"></line>
@@ -3230,7 +3353,7 @@ html[data-style="pixel"] .lightbox.open img {{
           <rect x="12" y="9" width="2" height="5"/>
           <rect x="2" y="12" width="12" height="2"/>
         </svg>
-        <svg class="icon-check icon-modern" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="icon-check icon-modern" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="20 6 9 17 4 12"></polyline>
         </svg>
         <svg class="icon-check icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
@@ -3241,7 +3364,6 @@ html[data-style="pixel"] .lightbox.open img {{
           <rect x="10" y="8" width="2" height="2"/>
           <rect x="12" y="6" width="2" height="2"/>
         </svg>
-        <span>分享</span>
       </button>
       <button type="button" class="ghost-btn" id="toc-toggle">
         <svg class="icon-modern" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
@@ -3256,50 +3378,86 @@ html[data-style="pixel"] .lightbox.open img {{
         </svg>
         <span>目录</span>
       </button>
-      <div class="segmented-theme" role="group" aria-label="颜色主题">
-        <span class="seg-thumb" aria-hidden="true"></span>
-        <button type="button" class="seg-opt" id="theme-light" data-theme-choice="light" aria-label="浅色主题" aria-pressed="false">
-          <svg class="icon-modern" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="4"></circle>
-            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-          </svg>
-          <svg class="icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
-            <rect x="6" y="5" width="4" height="1"/>
-            <rect x="5" y="6" width="6" height="4"/>
-            <rect x="6" y="10" width="4" height="1"/>
-            <rect x="7" y="1" width="2" height="2"/>
-            <rect x="7" y="13" width="2" height="2"/>
-            <rect x="1" y="7" width="2" height="2"/>
-            <rect x="13" y="7" width="2" height="2"/>
-            <rect x="3" y="3" width="1" height="1"/>
-            <rect x="4" y="4" width="1" height="1"/>
-            <rect x="12" y="3" width="1" height="1"/>
-            <rect x="11" y="4" width="1" height="1"/>
-            <rect x="3" y="12" width="1" height="1"/>
-            <rect x="4" y="11" width="1" height="1"/>
-            <rect x="12" y="12" width="1" height="1"/>
-            <rect x="11" y="11" width="1" height="1"/>
-          </svg>
-        </button>
-        <button type="button" class="seg-opt" id="theme-dark" data-theme-choice="dark" aria-label="深色主题" aria-pressed="false">
-          <svg class="icon-modern" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
-          </svg>
-          <svg class="icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
-            <rect x="6" y="2" width="3" height="1"/>
-            <rect x="4" y="3" width="4" height="1"/>
-            <rect x="3" y="4" width="4" height="1"/>
-            <rect x="3" y="5" width="3" height="1"/>
-            <rect x="2" y="6" width="3" height="4"/>
-            <rect x="3" y="10" width="3" height="1"/>
-            <rect x="12" y="10" width="1" height="1"/>
-            <rect x="3" y="11" width="4" height="1"/>
-            <rect x="10" y="11" width="3" height="1"/>
-            <rect x="4" y="12" width="8" height="1"/>
-            <rect x="6" y="13" width="4" height="1"/>
-          </svg>
-        </button>
-      </div>
+      <button type="button" class="theme-coin-btn" id="theme-toggle" aria-label="切换为深色主题" aria-pressed="false" title="切换为深色主题">
+        <span class="coin-shadow" aria-hidden="true"></span>
+        <span class="theme-coin-rotor" aria-hidden="true">
+          <span class="coin-edge"></span>
+          <span class="coin-face coin-front">
+            <svg class="icon-modern" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <svg class="coin-svg icon-pixel" width="32" height="32" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+              <g fill="#6e4e18">
+                <rect x="5" y="0" width="6" height="1"/><rect x="3" y="1" width="2" height="1"/><rect x="11" y="1" width="2" height="1"/>
+                <rect x="2" y="2" width="1" height="1"/><rect x="13" y="2" width="1" height="1"/>
+                <rect x="1" y="3" width="1" height="2"/><rect x="14" y="3" width="1" height="2"/>
+                <rect x="0" y="5" width="1" height="6"/><rect x="15" y="5" width="1" height="6"/>
+                <rect x="1" y="11" width="1" height="2"/><rect x="14" y="11" width="1" height="2"/>
+                <rect x="2" y="13" width="1" height="1"/><rect x="13" y="13" width="1" height="1"/>
+                <rect x="3" y="14" width="2" height="1"/><rect x="11" y="14" width="2" height="1"/><rect x="5" y="15" width="6" height="1"/>
+              </g>
+              <g fill="#fbf0cd">
+                <rect x="5" y="1" width="6" height="1"/><rect x="3" y="2" width="10" height="1"/>
+                <rect x="2" y="3" width="12" height="2"/><rect x="1" y="5" width="14" height="6"/>
+                <rect x="2" y="11" width="12" height="2"/><rect x="3" y="13" width="10" height="1"/><rect x="5" y="14" width="6" height="1"/>
+              </g>
+              <g fill="#fffdf3">
+                <rect x="5" y="1" width="6" height="1"/><rect x="3" y="2" width="2" height="1"/>
+                <rect x="2" y="3" width="1" height="2"/><rect x="1" y="5" width="1" height="6"/>
+              </g>
+              <g fill="#e2c374">
+                <rect x="5" y="14" width="6" height="1"/><rect x="11" y="13" width="2" height="1"/>
+                <rect x="13" y="11" width="1" height="2"/><rect x="14" y="5" width="1" height="6"/>
+              </g>
+              <g fill="#a1560b">
+                <rect x="6" y="6" width="4" height="4"/>
+                <rect x="7" y="3" width="2" height="2"/><rect x="7" y="11" width="2" height="2"/>
+                <rect x="3" y="7" width="2" height="2"/><rect x="11" y="7" width="2" height="2"/>
+                <rect x="4" y="4" width="1" height="1"/><rect x="11" y="4" width="1" height="1"/>
+                <rect x="4" y="11" width="1" height="1"/><rect x="11" y="11" width="1" height="1"/>
+              </g>
+            </svg>
+          </span>
+          <span class="coin-face coin-back">
+            <svg class="icon-modern" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+            </svg>
+            <svg class="coin-svg icon-pixel" width="32" height="32" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+              <g fill="#6892e6">
+                <rect x="5" y="0" width="6" height="1"/><rect x="3" y="1" width="2" height="1"/><rect x="11" y="1" width="2" height="1"/>
+                <rect x="2" y="2" width="1" height="1"/><rect x="13" y="2" width="1" height="1"/>
+                <rect x="1" y="3" width="1" height="2"/><rect x="14" y="3" width="1" height="2"/>
+                <rect x="0" y="5" width="1" height="6"/><rect x="15" y="5" width="1" height="6"/>
+                <rect x="1" y="11" width="1" height="2"/><rect x="14" y="11" width="1" height="2"/>
+                <rect x="2" y="13" width="1" height="1"/><rect x="13" y="13" width="1" height="1"/>
+                <rect x="3" y="14" width="2" height="1"/><rect x="11" y="14" width="2" height="1"/><rect x="5" y="15" width="6" height="1"/>
+              </g>
+              <g fill="#1a243d">
+                <rect x="5" y="1" width="6" height="1"/><rect x="3" y="2" width="10" height="1"/>
+                <rect x="2" y="3" width="12" height="2"/><rect x="1" y="5" width="14" height="6"/>
+                <rect x="2" y="11" width="12" height="2"/><rect x="3" y="13" width="10" height="1"/><rect x="5" y="14" width="6" height="1"/>
+              </g>
+              <g fill="#344a7a">
+                <rect x="5" y="1" width="6" height="1"/><rect x="3" y="2" width="2" height="1"/>
+                <rect x="2" y="3" width="1" height="2"/><rect x="1" y="5" width="1" height="6"/>
+              </g>
+              <g fill="#0e1424">
+                <rect x="5" y="14" width="6" height="1"/><rect x="11" y="13" width="2" height="1"/>
+                <rect x="13" y="11" width="1" height="2"/><rect x="14" y="5" width="1" height="6"/>
+              </g>
+              <g fill="#e2eeff">
+                <rect x="6" y="3" width="3" height="1"/><rect x="5" y="4" width="3" height="1"/>
+                <rect x="4" y="5" width="3" height="1"/><rect x="4" y="6" width="2" height="3"/>
+                <rect x="4" y="9" width="3" height="1"/><rect x="5" y="10" width="3" height="1"/>
+                <rect x="10" y="10" width="2" height="1"/><rect x="6" y="11" width="5" height="1"/>
+                <rect x="7" y="12" width="3" height="1"/>
+              </g>
+              <rect x="10" y="5" width="1" height="1" fill="#f7d674"/>
+            </svg>
+          </span>
+        </span>
+      </button>
     </div>
   </div>
   <div class="read-progress" aria-hidden="true"><div class="read-progress-bar" id="read-progress-bar"></div></div>
@@ -3478,10 +3636,10 @@ html[data-style="pixel"] .lightbox.open img {{
   function updateStyleControl() {{
     if (!styleToggleBtn) return;
     var isPx = getStyle() === 'pixel';
+    var nextLabel = isPx ? '切换为现代 Mira 风格' : '切换为像素风格';
     styleToggleBtn.setAttribute('aria-pressed', isPx ? 'true' : 'false');
-    styleToggleBtn.setAttribute('title', isPx ? '切换为现代 Mira 风格' : '切换为像素风格');
-    var lbl = styleToggleBtn.querySelector('.style-label');
-    if (lbl) lbl.textContent = isPx ? '像素' : '现代';
+    styleToggleBtn.setAttribute('title', nextLabel);
+    styleToggleBtn.setAttribute('aria-label', nextLabel);
   }}
   var themeSwitchTimer = null;
   function flashThemeTransition() {{
@@ -3645,7 +3803,7 @@ html[data-style="pixel"] .lightbox.open img {{
     }}
 
     if (prefersReduced) {{
-      applyDomFn();
+      applyDomFn(false);
       return;
     }}
 
@@ -3669,7 +3827,7 @@ html[data-style="pixel"] .lightbox.open img {{
     if (typeof document.startViewTransition === 'function') {{
       try {{
         var vt = document.startViewTransition(function () {{
-          applyDomFn();
+          applyDomFn(true);
           paintWaveCanvas(dir, cx, cy, vw, vh, targetDark);
           rootEl.setAttribute('data-vt-wave', 'on');
         }});
@@ -3713,7 +3871,7 @@ html[data-style="pixel"] .lightbox.open img {{
           if (!swapped && rawT >= 0.36) {{
             swapped = true;
             flashThemeTransition();
-            applyDomFn();
+            applyDomFn(false);
           }}
           var r = eased * 1.18 * maxR;
           var rOuter = Math.max(2, r + bandOut);
@@ -3748,7 +3906,7 @@ html[data-style="pixel"] .lightbox.open img {{
     }}
 
     flashThemeTransition();
-    applyDomFn();
+    applyDomFn(false);
   }}
 
   function setPageStyle(nextStyle, originEl) {{
@@ -3774,27 +3932,45 @@ html[data-style="pixel"] .lightbox.open img {{
     }});
   }}
 
-  var btnLight = document.getElementById('theme-light');
-  var btnDark = document.getElementById('theme-dark');
-  function updateThemeControls() {{
+  var themeToggleBtn = document.getElementById('theme-toggle');
+  var coinFlipTimer = null;
+  function updateThemeControl() {{
+    if (!themeToggleBtn) return;
     var dark = isDark();
-    btnLight.setAttribute('aria-pressed', dark ? 'false' : 'true');
-    btnDark.setAttribute('aria-pressed', dark ? 'true' : 'false');
+    var nextLabel = dark ? '切换为浅色主题' : '切换为深色主题';
+    themeToggleBtn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+    themeToggleBtn.setAttribute('aria-label', nextLabel);
+    themeToggleBtn.setAttribute('title', nextLabel);
+  }}
+  function triggerCoinFlip(nextDark) {{
+    if (!themeToggleBtn || prefersReduced) return;
+    themeToggleBtn.classList.remove('is-flipping-dark', 'is-flipping-light');
+    void themeToggleBtn.offsetWidth;
+    themeToggleBtn.classList.add(nextDark ? 'is-flipping-dark' : 'is-flipping-light');
+    if (coinFlipTimer) clearTimeout(coinFlipTimer);
+    coinFlipTimer = setTimeout(function () {{
+      themeToggleBtn.classList.remove('is-flipping-dark', 'is-flipping-light');
+    }}, 620);
   }}
   function setDarkTheme(dark, originEl) {{
     var nextDark = !!dark;
     if (nextDark === isDark()) return;
-    runDimensionTransition(nextDark ? 'to-dark' : 'to-light', originEl || (nextDark ? btnDark : btnLight), nextDark, function () {{
+    runDimensionTransition(nextDark ? 'to-dark' : 'to-light', originEl || themeToggleBtn, nextDark, function (usedVt) {{
       document.documentElement.classList.toggle('dark', nextDark);
       document.documentElement.style.colorScheme = nextDark ? 'dark' : 'light';
       try {{ localStorage.setItem('orca-share-theme', nextDark ? 'dark' : 'light'); }} catch (e) {{}}
-      updateThemeControls();
+      updateThemeControl();
+      if (!usedVt) triggerCoinFlip(nextDark);
       syncVisualThemes();
     }});
   }}
-  updateThemeControls();
-  btnLight.addEventListener('click', function () {{ triggerHaptic(10, btnLight); setDarkTheme(false, btnLight); }});
-  btnDark.addEventListener('click', function () {{ triggerHaptic(10, btnDark); setDarkTheme(true, btnDark); }});
+  updateThemeControl();
+  if (themeToggleBtn) {{
+    themeToggleBtn.addEventListener('click', function () {{
+      triggerHaptic(10, themeToggleBtn);
+      setDarkTheme(!isDark(), themeToggleBtn);
+    }});
+  }}
 
   // Topbar scroll state + progress bar + ChatGPT-style minimap TOC
   var topbar = document.getElementById('topbar');
@@ -4195,14 +4371,13 @@ html[data-style="pixel"] .lightbox.open img {{
           showShareToast('复制失败，请手动复制地址栏链接', 2200);
           return;
         }}
-        var span = shareBtn.querySelector('span');
-        if (span) span.textContent = '已复制';
         shareBtn.setAttribute('data-copied', 'true');
+        shareBtn.setAttribute('aria-label', '已复制分享链接与简介');
         showShareToast('已复制网页简介与链接', 2000);
         clearTimeout(shareBtn._shareTimer);
         shareBtn._shareTimer = setTimeout(function () {{
-          if (span) span.textContent = '分享';
           shareBtn.removeAttribute('data-copied');
+          shareBtn.setAttribute('aria-label', '复制分享链接与简介');
         }}, 1800);
       }});
     }});
@@ -4248,8 +4423,7 @@ html[data-style="pixel"] .lightbox.open img {{
   attachIosHapticOverlay(mobileNextBtn);
   attachIosHapticOverlay(styleToggleBtn);
   attachIosHapticOverlay(shareBtn);
-  attachIosHapticOverlay(btnLight);
-  attachIosHapticOverlay(btnDark);
+  attachIosHapticOverlay(themeToggleBtn);
   attachIosHapticOverlay(tocToggleBtn);
   attachIosHapticOverlay(popBm);
   updateMobileTurnNav();

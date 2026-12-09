@@ -183,6 +183,23 @@ class TestSanitizer(unittest.TestCase):
         self.assertIn("`notes.md#L10-L20`", linked)
         self.assertIn("[[orca-item:184|任务]]", linked)
 
+        mem_wrapped = (
+            "[Your MEMORY.md changed outside this chat since you last saw it.]\n"
+            "Added:\n<<<\n- secret note\n>>>\n\n"
+            "方案a"
+        )
+        self.assertEqual(sanitizer.strip_orca_wrappers(mem_wrapped, report), "方案a")
+
+        soul_wrapped = (
+            "[Your SOUL.md was updated; this replaces your earlier standing instructions.]\n\n"
+            "# Bot\n\n## Never\n- Do bad things.\n\n"
+            "[Your MEMORY.md changed outside this chat since you last saw it.]\n\n"
+            "[Orca: your other chats active in the last 48 h]\n"
+            "<<<\nchat:123\n>>>\n\n"
+            "Real user prompt"
+        )
+        self.assertEqual(sanitizer.strip_orca_wrappers(soul_wrapped, report), "Real user prompt")
+
 
 class TestReaderAndRenderer(unittest.TestCase):
     def setUp(self) -> None:
@@ -400,7 +417,24 @@ class TestReaderAndRenderer(unittest.TestCase):
         self.assertNotIn("transition: all", index_html)
         self.assertIn("prefers-reduced-motion", index_html)
         self.assertIn("--ease-out-expo", index_html)
-        self.assertIn("seg-thumb", index_html)
+        self.assertNotIn("segmented-theme", index_html)
+        self.assertNotIn("seg-thumb", index_html)
+        self.assertNotIn('id="theme-light"', index_html)
+        self.assertNotIn('id="theme-dark"', index_html)
+        self.assertNotIn("style-label", index_html)
+        self.assertNotIn("style-led", index_html)
+        self.assertNotIn("<span>分享</span>", index_html)
+        self.assertIn('id="theme-toggle"', index_html)
+        self.assertIn("theme-coin-rotor", index_html)
+        self.assertIn("coin-front", index_html)
+        self.assertIn("coin-back", index_html)
+        self.assertIn("coin-flip-to-dark", index_html)
+        self.assertIn("coin-flip-to-light", index_html)
+        self.assertIn("view-transition-name: theme-coin", index_html)
+        self.assertIn("vt-coin-old-flip", index_html)
+        self.assertIn("vt-coin-new-flip", index_html)
+        self.assertIn('class="ghost-btn icon-btn style-btn"', index_html)
+        self.assertIn('class="ghost-btn icon-btn share-btn"', index_html)
         self.assertIn("turn-arrive", index_html)
         self.assertIn("bm-pop", index_html)
         self.assertIn("img-zoom-hint", index_html)
@@ -408,7 +442,6 @@ class TestReaderAndRenderer(unittest.TestCase):
         self.assertIn("theme-switching", index_html)
         self.assertIn("<title>Test Orca Session | Orca</title>", index_html)
         self.assertIn("width: fit-content;", index_html)
-        self.assertIn("segmented-theme", index_html)
         self.assertIn("#f8f6f2", index_html)
         self.assertIn("#2a58c0", index_html)
         self.assertIn("minimap-rail", index_html)
@@ -485,6 +518,82 @@ class TestReaderAndRenderer(unittest.TestCase):
         full_doc, _ = sanitizer.sanitize_session(raw_doc, mode="full", strip_last_turn=True)
         full_kinds = {(it.kind, it.role) for it in full_doc.items}
         self.assertIn(("diff", ""), full_kinds)
+
+    def test_restart_turn_stripping_and_attachment_claims_recovery(self) -> None:
+        sid = "22222222-3333-4444-5555-666666666666"
+        epoch = "ep-restart"
+        upload_id = "upload-claim-1"
+        att_dir = self.user_data / "agent-session-attachments" / upload_id
+        att_dir.mkdir(parents=True)
+        claimed_png = att_dir / "orca-paste-recovered.png"
+        claimed_png.write_bytes(b"\x89PNG\r\n\x1a\nrecovered-png")
+
+        conn = sqlite3.connect(str(self.domain_db))
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS agent_session_attachment_claims "
+            "(upload_id TEXT PRIMARY KEY, session_id TEXT NOT NULL, claimed_at INTEGER NOT NULL)"
+        )
+        conn.execute(
+            "INSERT INTO agent_session_records VALUES (?, ?)",
+            (sid, json.dumps({"provider": "antigravity", "conversationName": "Restart Recovery"})),
+        )
+        conn.execute(
+            "INSERT INTO journal_chat_state VALUES (?, ?, ?, ?, ?, ?)",
+            (sid, "ws-1", epoch, 20, 0, 1796783000000),
+        )
+        rows = [
+            (
+                sid, epoch, "u1", 1, 1, 1, 0, 0, 1, 0, "message", "user", "t1", "turn1", 0,
+                json.dumps({"observedAt": 1796780000000, "body": {"kind": "message", "role": "user", "blocks": [{"type": "text", "text": "[Image #1] First question"}]}}),
+                None, None,
+            ),
+            (
+                sid, epoch, "a1", 2, 1, 2, 0, 0, 1, 0, "message", "assistant", "t1", "turn1", 0,
+                json.dumps({"observedAt": 1796780005000, "body": {"kind": "message", "role": "assistant", "blocks": [{"type": "text", "text": "First answer"}]}}),
+                None, None,
+            ),
+            (
+                sid, epoch, "turn1", 3, 1, 3, 0, 0, 1, 0, "turn", "turn", "t1", None, 0,
+                json.dumps({"observedAt": 1796780006000, "body": {"kind": "turn", "state": "completed"}}),
+                None, None,
+            ),
+            (
+                sid, epoch, "u2", 4, 1, 4, 0, 0, 1, 0, "message", "user", "t2", "turn2", 0,
+                json.dumps({"observedAt": 1796781000000, "body": {"kind": "message", "role": "user", "blocks": [{"type": "text", "text": "Unfinished user follow-up"}]}}),
+                None, None,
+            ),
+            (
+                sid, epoch, "u3", 5, 1, 5, 0, 0, 1, 0, "message", "user", "t3", "turn3", 0,
+                json.dumps({"observedAt": 1796782000000, "body": {"kind": "message", "role": "user", "blocks": [{"type": "text", "text": "Orca restarted. Resume the original unfinished user task with existing commitments."}]}}),
+                None, None,
+            ),
+            (
+                sid, epoch, "tc_live", 6, 1, 6, 0, 0, 1, 0, "tool-call", None, "t3", "turn3", 0,
+                json.dumps({"observedAt": 1796782001000, "body": {"kind": "tool-call", "name": "run_command", "input": {"command": "echo working"}}}),
+                None, None,
+            ),
+        ]
+        conn.executemany(
+            "INSERT INTO journal_items (session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, hidden, root, subagent_row, kind, message_role, turn_id, turn_item_id, context_clear, payload_json, detail_json, output_blob) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            rows,
+        )
+        conn.execute(
+            "INSERT INTO agent_session_attachment_claims VALUES (?, ?, ?)",
+            (upload_id, sid, 1796780000400),
+        )
+        conn.commit()
+        conn.close()
+
+        raw_doc = orca_reader.load_session(sid, self.user_data)
+        self.assertEqual(len(raw_doc.assets), 1)
+        self.assertEqual(len(raw_doc.items[0].images), 1)
+
+        clean_doc, rep = sanitizer.sanitize_session(raw_doc, mode="clean", strip_last_turn=True)
+        texts = [it.text for it in clean_doc.items]
+        self.assertEqual(texts, ["First question", "First answer"])
+        self.assertEqual(len(clean_doc.assets), 1)
+        self.assertEqual(rep.stripped_trailing_turns, 1)
+        self.assertGreaterEqual(rep.stripped_system_wrappers, 1)
 
     def test_jsonl_fallback_parsers(self) -> None:
         search_db = self.user_data / "ai-vault" / "session-search.sqlite"

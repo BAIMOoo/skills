@@ -19,8 +19,15 @@ _ORCA_WRAPPER_BLOCK_RE = re.compile(
 )
 _ORCA_WRAPPER_LINE_RE = re.compile(r"^\s*\[Orca:[^\r\n]+\]\s*(?:\r?\n)*")
 _ORCA_MEMORY_BLOCK_RE = re.compile(
-    r"^\s*\[Your (?:MEMORY|SOUL)\.md [^\]]+\]\s*(?:\r?\n)*(?:<<<[\s\S]*?>>>\s*(?:\r?\n)*)?",
-    re.MULTILINE,
+    r"^\s*\[Your MEMORY\.md [^\]]+\]\s*(?:\r?\n)*(?:(?:(?:Added|Removed|Changed|Updated):\s*\r?\n)?<<<[\s\S]*?>>>\s*(?:\r?\n)*)*",
+)
+_ORCA_SOUL_BLOCK_RE = re.compile(
+    r"^\s*\[Your SOUL\.md [^\]]+\][\s\S]*?(?=\r?\n\s*\[(?:Your MEMORY\.md|Orca:))",
+)
+_ORCA_SOUL_LINE_RE = re.compile(r"^\s*\[Your SOUL\.md [^\]]+\]\s*(?:\r?\n)*")
+_ORCA_RESTART_PROMPT_RE = re.compile(
+    r"^\s*Orca restarted\.\s+Resume the original unfinished user task\b",
+    re.IGNORECASE,
 )
 _ORCA_TAB_META_RE = re.compile(
     r"^(?:orcaTabId|tabKind|orcaSessionId):\s*[^\r\n]+\s*(?:\r?\n)*",
@@ -118,6 +125,8 @@ def strip_orca_wrappers(text: str, report: RedactionReport) -> str:
         for pat in (
             _ORCA_WRAPPER_BLOCK_RE,
             _ORCA_WRAPPER_LINE_RE,
+            _ORCA_SOUL_BLOCK_RE,
+            _ORCA_SOUL_LINE_RE,
             _ORCA_MEMORY_BLOCK_RE,
             _ORCA_TAB_META_RE,
         ):
@@ -263,6 +272,22 @@ def sanitize_session(
         out_doc.branch = redact_text(out_doc.branch, report)
 
     items = list(out_doc.items)
+    if mode != "full":
+        while True:
+            user_indices = [
+                i for i, it in enumerate(items) if it.kind == "message" and it.role == "user"
+            ]
+            if not user_indices:
+                break
+            last_u_idx = user_indices[-1]
+            last_u_clean = strip_orca_wrappers(
+                items[last_u_idx].text, RedactionReport(enabled=False)
+            )
+            if _ORCA_RESTART_PROMPT_RE.match(last_u_clean):
+                report.stripped_system_wrappers += 1
+                items = items[:last_u_idx]
+            else:
+                break
     if strip_last_turn:
         items = _strip_trailing_share_turn(items, report)
 
@@ -278,7 +303,10 @@ def sanitize_session(
         if new_item.kind == "message":
             if new_item.role == "user":
                 new_item.text = strip_orca_wrappers(new_item.text, report)
-                if mode != "full" and _ORCA_INTERNAL_MAIL_RE.match(new_item.text):
+                if mode != "full" and (
+                    _ORCA_INTERNAL_MAIL_RE.match(new_item.text)
+                    or _ORCA_RESTART_PROMPT_RE.match(new_item.text)
+                ):
                     report.stripped_system_wrappers += 1
                     continue
                 if new_item.images:

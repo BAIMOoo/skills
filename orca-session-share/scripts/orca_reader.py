@@ -687,6 +687,54 @@ def _load_from_domain_db(
                 )
             )
 
+    # Recover migrated user image attachments from agent_session_attachment_claims
+    has_claims_tbl = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_session_attachment_claims'"
+    ).fetchone()
+    if has_claims_tbl:
+        claims = conn.execute(
+            "SELECT upload_id, claimed_at FROM agent_session_attachment_claims WHERE session_id=? ORDER BY claimed_at ASC",
+            (session_id,),
+        ).fetchall()
+        if claims:
+            already_attached = {
+                str(Path(a.source_path).resolve()).lower()
+                if sys.platform == "win32"
+                else str(Path(a.source_path).resolve())
+                for a in registry.assets
+            }
+            user_msgs = [
+                it
+                for it in doc.items
+                if it.kind == "message" and it.role == "user" and it.observed_at > 0
+            ]
+            if user_msgs:
+                att_root = user_data_dir / "agent-session-attachments"
+                for upload_id, claimed_at in claims:
+                    upload_dir = att_root / str(upload_id or "")
+                    if not upload_dir.is_dir():
+                        continue
+                    claimed_ms = int(claimed_at or 0)
+                    best_msg = min(user_msgs, key=lambda m: abs(m.observed_at - claimed_ms))
+                    if abs(best_msg.observed_at - claimed_ms) > 15_000:
+                        continue
+                    existing_ids = {img.asset_id for img in best_msg.images}
+                    for img_file in sorted(upload_dir.iterdir(), key=lambda p: p.name):
+                        if not img_file.is_file() or img_file.suffix.lower() not in IMAGE_EXTENSIONS:
+                            continue
+                        norm_path = (
+                            str(img_file.resolve()).lower()
+                            if sys.platform == "win32"
+                            else str(img_file.resolve())
+                        )
+                        if norm_path in already_attached:
+                            continue
+                        asset = registry.register_image(str(img_file), "")
+                        if asset is not None and asset.asset_id not in existing_ids:
+                            best_msg.images.append(asset)
+                            existing_ids.add(asset.asset_id)
+                            already_attached.add(norm_path)
+
     doc.assets = registry.assets
     doc.visuals = registry.visuals
     return doc
