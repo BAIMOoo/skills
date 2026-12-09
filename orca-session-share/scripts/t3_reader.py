@@ -212,9 +212,17 @@ def _attachment_image(att: Any, attachments_dir: Path, registry: _AssetRegistry)
     att_id = str(att.get("id") or "").strip()
     if not att_id or "/" in att_id or "\\" in att_id or ".." in att_id:
         return None
-    for candidate in sorted(attachments_dir.glob(glob.escape(att_id) + "*")):
-        if candidate.is_file():
-            return registry.register_image(str(candidate), str(att.get("name") or ""))
+    root = attachments_dir.resolve()
+    # T3 Code saves an attachment as `<id>.<ext>`; that name wins over others that
+    # merely start with the ID, and files that are not images are passed over.
+    candidates = sorted(attachments_dir.glob(glob.escape(att_id) + "*"), key=lambda p: (p.stem != att_id, p.name))
+    for candidate in candidates:
+        path = candidate.resolve()
+        if path.parent != root or not path.is_file():
+            continue
+        ref = registry.register_image(str(path), str(att.get("name") or ""))
+        if ref is not None:
+            return ref
     return None
 
 
@@ -304,6 +312,36 @@ def _activity_item(item_id: str, kind: str, payload: dict[str, Any]) -> ChatItem
     return None
 
 
+def _by_run(timeline: list[tuple[int, int, ChatItem]], run_ordinal: dict[str, int]) -> list[tuple[int, int, ChatItem]]:
+    """Put runs in the order they ran, keeping time order within each run.
+
+    An item without a run joins the run under way at its time. A queued message
+    does not mark that: it was typed while an earlier run was still answering,
+    so its time says nothing about when its own run began.
+    """
+
+    def is_question(item: ChatItem) -> bool:
+        return item.kind == "message" and item.role == "user"
+
+    answered_until: dict[int, int] = {}
+    for at, _, item in timeline:
+        run = run_ordinal.get(item.turn_id)
+        if run is not None and not is_question(item):
+            answered_until[run] = max(at, answered_until.get(run, at))
+
+    current = min(run_ordinal.values())
+    keyed = []
+    for at, order, item in timeline:
+        run = run_ordinal.get(item.turn_id)
+        if run is None:
+            run = current
+        elif not (is_question(item) and any(end > at for r, end in answered_until.items() if r < run)):
+            current = run
+        keyed.append((run, at, order, item))
+    keyed.sort(key=lambda row: row[:3])
+    return [(at, order, item) for _, at, order, item in keyed]
+
+
 def load_t3_session(session_target: str, home: str | Path | None = None) -> SessionDocument:
     """Load a T3 Code thread by 'current', exact ID, or unique ID prefix."""
     target = current_thread_id() if session_target == "current" else session_target.strip()
@@ -337,12 +375,13 @@ def load_t3_session(session_target: str, home: str | Path | None = None) -> Sess
                     run_ordinal[str(run_id)] = ordinal
 
         timeline: list[tuple[int, int, ChatItem]] = []
+        asked_at: dict[str, int] = {}
         rows = conn.execute(
             f"SELECT message_id, role, created_at, payload_json FROM {MESSAGES} "
             "WHERE thread_id=? ORDER BY created_at ASC, message_id ASC",
             (thread_id,),
         )
-        for order, (message_id, role, msg_created_at, payload_json) in enumerate(rows):
+        for message_id, role, msg_created_at, payload_json in rows:
             if role not in ("user", "assistant"):
                 continue
             payload = _json(payload_json)
@@ -368,31 +407,31 @@ def load_t3_session(session_target: str, home: str | Path | None = None) -> Sess
                 images=images,
                 visuals=visuals,
             )
-            timeline.append((observed_at, order, item))
+            if role == "user" and run_id:
+                asked_at.setdefault(run_id, observed_at)
+            timeline.append((observed_at, len(timeline), item))
 
         if _ACTIVITY_COLUMNS <= _columns(conn, TURN_ITEMS):
             activity_rows = conn.execute(
                 f"SELECT turn_item_id, type, payload_json FROM {TURN_ITEMS} WHERE thread_id=? ORDER BY ordinal ASC",
                 (thread_id,),
             )
-            base = len(timeline)
-            for offset, (turn_item_id, kind, payload_json) in enumerate(activity_rows):
+            previous_at = 0
+            for turn_item_id, kind, payload_json in activity_rows:
                 item = _activity_item(str(turn_item_id), str(kind), _json(payload_json))
-                if item is not None:
-                    timeline.append((item.observed_at, base + offset, item))
+                if item is None:
+                    continue
+                # A row without a timestamp keeps its place: after the row before it
+                # and after the message that started its run.
+                at = item.observed_at or max(previous_at, asked_at.get(item.turn_id, 0))
+                previous_at = at
+                timeline.append((at, len(timeline), item))
     finally:
         conn.close()
 
     timeline.sort(key=lambda row: (row[0], row[1]))
     if run_ordinal:
-        # Stable sort by run; an item without a run stays with the run it happened during.
-        current = 0
-        keyed = []
-        for row in timeline:
-            current = run_ordinal.get(row[2].turn_id, current)
-            keyed.append((current, row))
-        keyed.sort(key=lambda pair: pair[0])
-        timeline = [row for _, row in keyed]
+        timeline = _by_run(timeline, run_ordinal)
     doc = SessionDocument(
         session_id=thread_id,
         provider=_provider_name(provider),

@@ -94,10 +94,18 @@ class TestTurnRange(_LocalTzMixin, unittest.TestCase):
 
     def test_verbatim_words_beat_scattered_letters(self) -> None:
         turns = build_turns(make_doc([
-            ("https://orcashare.b4im.cn/x 这种是怎么做出来的", "静态页面", _ms(2026, 12, 9, 9)),
+            ("https://orcashare.example.com/x 这种是怎么做出来的", "静态页面", _ms(2026, 12, 9, 9)),
             ("orca-session-share 这个 skill 挺有意思", "是的", _ms(2026, 12, 9, 10)),
         ]))
         self.assertEqual(select_range(turns, {"from": "orcashare那个问题", "to": "orcashare"})["start"], 1)
+
+    def test_typed_words_beat_words_without_filler(self) -> None:
+        turns = build_turns(make_doc([
+            ("游戏开始界面怎么做", "加一个开始按钮", _ms(2026, 12, 9, 9)),
+            ("游戏的音效", "用 Web Audio", _ms(2026, 12, 9, 10)),
+        ]))
+        # Without its filler, "游戏开始" is "游戏", which both questions contain.
+        self.assertEqual(select_range(turns, {"from": "游戏开始", "to": "游戏开始"})["start"], 1)
 
     def test_answer_text_counts_when_question_does_not_match(self) -> None:
         self.assertEqual(self.pick(**{"from": "漏桶", "to": "漏桶"}), (2, 2))
@@ -167,6 +175,8 @@ class TestTurnRange(_LocalTzMixin, unittest.TestCase):
 
         with self.assertRaisesRegex(RangeError, "no longer exists"):
             select_range(grown_turns, {"fromItemId": "q:deleted"})
+        with self.assertRaisesRegex(RangeError, "starts after it ends"):
+            select_range(grown_turns, {"fromItemId": fixed["toItemId"], "toItemId": fixed["fromItemId"]})
 
     def test_slice_keeps_only_the_range_and_its_images(self) -> None:
         doc = make_doc(CONVERSATION, lead="欢迎回来")
@@ -199,19 +209,55 @@ class TestTurnRange(_LocalTzMixin, unittest.TestCase):
         self.assertEqual(turn_range.plain_text("修 `share_session.py` 和 **加粗** _斜体_"), "修 share_session.py 和 加粗 斜体")
 
 
+def _ran_skill(doc: SessionDocument, question: str) -> None:
+    """The agent ran this skill in the turn that asked `question`."""
+    at = next(i for i, it in enumerate(doc.items) if it.item_id == f"q:{question}")
+    doc.items.insert(
+        at + 1,
+        ChatItem(
+            item_id=f"t:{question}",
+            kind="tool-call",
+            meta={"name": "shell", "input": {"command": "python scripts/share_session.py turns --json"}},
+        ),
+    )
+
+
 class TestTrailingShareTurns(unittest.TestCase):
     def test_share_back_and_forth_is_dropped(self) -> None:
         doc = make_doc(
             CONVERSATION
             + [
+                ("分享按钮改成蓝色", "已修改。", _ms(2026, 12, 9, 8, 30)),
                 ("帮我分享这个会话", "要分享哪一段？", _ms(2026, 12, 9, 9)),
                 ("从限流器到修复并发", "", _ms(2026, 12, 9, 9, 1)),
             ]
         )
-        doc.items[-1].is_completed_turn = False
+        _ran_skill(doc, "帮我分享这个会话")
         clean, report = sanitizer.sanitize_session(doc, strip_last_turn=True)
         self.assertEqual(report.stripped_trailing_turns, 2)
-        self.assertEqual(len(build_turns(clean)), len(CONVERSATION))
+        # Only the exchange goes; an earlier turn that mentions sharing stays.
+        self.assertEqual(build_turns(clean)[-1].question, "分享按钮改成蓝色")
+
+    def test_talk_about_sharing_is_not_the_exchange(self) -> None:
+        doc = make_doc(
+            CONVERSATION
+            + [
+                ("分享按钮改成蓝色", "已修改。", _ms(2026, 12, 9, 8, 30)),
+                ("把这个会话分享出去", "", _ms(2026, 12, 9, 9, 1)),
+            ]
+        )
+        clean, report = sanitizer.sanitize_session(doc, strip_last_turn=True)
+        self.assertEqual(report.stripped_trailing_turns, 1)
+        self.assertEqual(build_turns(clean)[-1].question, "分享按钮改成蓝色")
+
+    def test_words_orca_injects_do_not_count(self) -> None:
+        doc = make_doc(
+            CONVERSATION
+            + [("[Orca: share links and exports are on]\n导出 CSV 的按钮报错了", "已修复。", _ms(2026, 12, 9, 9))]
+        )
+        clean, report = sanitizer.sanitize_session(doc, strip_last_turn=True)
+        self.assertEqual(report.stripped_trailing_turns, 0)
+        self.assertEqual(build_turns(clean)[-1].question, "导出 CSV 的按钮报错了")
 
 
 T3_SCHEMA = """
@@ -395,6 +441,47 @@ class TestT3Reader(_T3Case):
             ["第一个问题", "第一个回答", "先被回答的问题", "先被回答的回答", "排队等着的问题", "排队问题的回答"],
         )
 
+    def test_items_without_time_or_run_keep_their_place(self) -> None:
+        tid = "0b1e0000-1111-4222-8333-444455556666"
+        fx = self.fx
+        fx.thread(tid, "边界")
+        at = _ms(2026, 12, 9, 11)
+        for run_id, ordinal in (("ra", 1), ("rb", 2), ("rq", 3)):
+            fx.run(tid, run_id, "completed", ordinal=ordinal)
+        fx.message(tid, "a-u", "user", "第一个问题", at, run_id="ra")
+        fx.item(tid, "a-t1", "command_execution", {"input": "step 1", "startedAt": _iso(at + 1_000), "runId": "ra"})
+        fx.item(tid, "a-t2", "command_execution", {"input": "step 2", "runId": "ra"})  # no timestamp
+        fx.message(tid, "q-u", "user", "排队等着的问题", at + 2_000, run_id="rq")  # typed while ra was busy
+        fx.message(tid, "n-a", "assistant", "没有 run 的说明", at + 3_000)
+        fx.message(tid, "a-a", "assistant", "第一个回答", at + 5_000, run_id="ra")
+        fx.message(tid, "b-u", "user", "第二个问题", at + 9_000, run_id="rb")
+        # No timestamp, and the row before it belongs to the previous run.
+        fx.item(tid, "b-t1", "command_execution", {"input": "step 3", "runId": "rb"})
+        fx.message(tid, "b-a", "assistant", "第二个回答", at + 12_000, run_id="rb")
+        fx.message(tid, "q-a", "assistant", "排队问题的回答", at + 20_000, run_id="rq")
+        doc = t3_reader.load_t3_session(tid, fx.home)
+        self.assertEqual(
+            [it.text if it.kind == "message" else it.meta["input"]["command"] for it in doc.items],
+            [
+                "第一个问题", "step 1", "step 2", "没有 run 的说明", "第一个回答",
+                "第二个问题", "step 3", "第二个回答",
+                "排队等着的问题", "排队问题的回答",
+            ],
+        )
+
+    def test_attachment_is_the_image_named_by_its_id(self) -> None:
+        tid = "0a770000-1111-4222-8333-444455556666"
+        fx = self.fx
+        fx.thread(tid, "附件")
+        attachments = fx.userdata / "attachments"
+        (attachments / "att-x.json").write_text("{}", encoding="utf-8")
+        (attachments / "att-x-thumb.png").write_bytes(TINY_PNG + b"thumb")
+        (attachments / "att-x.png").write_bytes(TINY_PNG)
+        image = {"type": "image", "id": "att-x", "name": "x.png", "mimeType": "image/png"}
+        fx.message(tid, "u1", "user", "看这张图", _ms(2026, 12, 9, 9), attachments=[image])
+        doc = t3_reader.load_t3_session(tid, fx.home)
+        self.assertEqual([Path(a.source_path).name for a in doc.assets], ["att-x.png"])
+
     def test_thread_lookup_and_listing(self) -> None:
         self.assertEqual(t3_reader.load_t3_session(MAIN_THREAD[:8], self.fx.home).session_id, MAIN_THREAD)
         self.assertTrue(t3_reader.has_thread("e9d5645d", self.fx.home))
@@ -526,6 +613,23 @@ class TestRangeCli(_LocalTzMixin, _T3Case):
         self.assertEqual(data["entry"]["rangeSpec"], {"all": True})
         self.assertIn("熔断器", page.read_text(encoding="utf-8"))
 
+    def test_update_from_another_conversation_keeps_the_newest_turn(self) -> None:
+        rc, data = self.cli("publish", "--all", "--slug", "AllSlug_000001", "--json")
+        self.assertEqual(rc, 0, data)
+        self.assertTrue(data["entry"]["stripLastTurn"])
+        page = self.published / "AllSlug_000001" / "index.html"
+        self.assertNotIn("分享出去", page.read_text(encoding="utf-8"))
+
+        # Later the shared conversation ends on a turn that mentions sharing, and the
+        # update runs from a different conversation: that turn is kept.
+        self.fx.run(MAIN_THREAD, "run-7", "completed", ordinal=7)
+        self.fx.add_turn(8, "share 按钮的样式改一下", "已改。", _ms(2026, 12, 9, 10))
+        os.environ["T3CODE_THREAD_ID"] = DELEGATE_THREAD
+        with mock.patch.object(share_session, "resolve_current_session_id", side_effect=RuntimeError("not in Orca")):
+            rc, data = self.cli("update", "AllSlug_000001", "--json")
+        self.assertEqual(rc, 0, data)
+        self.assertIn("share 按钮的样式改一下", page.read_text(encoding="utf-8"))
+
     def test_update_of_share_made_before_ranges(self) -> None:
         self.ledger.write_text(
             json.dumps(
@@ -557,15 +661,44 @@ class TestRangeCli(_LocalTzMixin, _T3Case):
         self.assertEqual(share_session._resolve_host("auto", MAIN_THREAD[:8], home), "t3")
         self.assertEqual(share_session._resolve_host("auto", "11111111-2222-3333-4444-555555555555", home), "orca")
         self.assertEqual(share_session._resolve_host("orca", MAIN_THREAD, home), "orca")
+        self.assertEqual(share_session._resolve_host("auto", "current", home, "my-vps"), "orca")
         with self.assertRaises(ValueError):
             share_session._resolve_host("vscode", "current", home)
         os.environ.pop("T3CODE_THREAD_ID", None)
         self.assertEqual(share_session._resolve_host("auto", "current", home), "orca")
 
-    def test_remote_source_is_refused_for_t3(self) -> None:
+    def test_remote_source_means_orca(self) -> None:
+        for argv in (
+            ("preview", "--all", "--host", "t3", "--source", "my-vps", "--out", str(self.root / "p")),
+            ("list", "--host", "t3", "--source", "my-vps"),
+        ):
+            rc, data = self.cli(*argv, "--json")
+            self.assertEqual(rc, 1)
+            self.assertIn("T3 Code threads are read from this machine", data["error"])
+        # Without --host, a remote source names an Orca session, even inside T3 Code.
         rc, data = self.cli("preview", "--all", "--source", "my-vps", "--out", str(self.root / "p"), "--json")
         self.assertEqual(rc, 1)
-        self.assertIn("T3 Code threads are read from this machine", data["error"])
+        self.assertIn("Remote source 'my-vps' is not configured", data["error"])
+
+    def test_remote_fallback_skips_only_hosts_without_the_session(self) -> None:
+        cfg = {"remoteSources": {"a": {"host": "a"}, "b": {"host": "b"}}}
+
+        def not_here() -> Any:
+            raise KeyError("Session 'abcd1234' not found")
+
+        def only_on_b(key: str, _cfg: dict[str, Any]) -> Any:
+            if key == "a":
+                raise RuntimeError("Remote host: Session 'abcd1234' not found")
+            return "from b"
+
+        def bad_range(_key: str, _cfg: dict[str, Any]) -> Any:
+            raise RangeError("No turn matches '404 not found'.")
+
+        run = dict(host="orca", session_target="abcd1234", source="auto", config=cfg, user_data_dir=None, local=not_here)
+        with mock.patch.object(share_session, "lookup_session_execution_host", return_value=None):
+            self.assertEqual(share_session._run_on_source(remote=only_on_b, **run), ("from b", "b"))
+            with self.assertRaisesRegex(RangeError, "404 not found"):
+                share_session._run_on_source(remote=bad_range, **run)
 
     def test_list_merges_apps(self) -> None:
         rc, data = self.cli("list", "--json")

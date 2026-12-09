@@ -24,10 +24,13 @@ LOCAL_TZ: tzinfo | None = None
 
 MATCH_THRESHOLD = 0.6
 AMBIGUITY_MARGIN = 0.05
+# Words with the filler removed ("从X开始" -> "X") count a little less than the
+# words as typed, so a turn holding all of "游戏开始" beats one holding "游戏".
+CLEANED_WEIGHT = 0.94
 # Fuzzy question matches top out here, so the turn that contains the user's
-# words verbatim (score 1.0) wins over one that merely has the same letters
-# in order ("orcashare" vs "orca-session-share").
-FUZZY_CEILING = 0.9
+# words verbatim (1.0, or CLEANED_WEIGHT without the filler) wins over one that
+# merely has the same letters in order ("orcashare" vs "orca-session-share").
+FUZZY_CEILING = 0.88
 EXCERPT_CHARS = 80
 
 _ANCHOR_MAX = 40
@@ -144,11 +147,12 @@ def _clean_anchor(raw: str) -> str:
     return anchor
 
 
-def _anchor_forms(raw: str) -> list[str]:
-    forms = []
-    for form in (_norm(raw), _clean_anchor(raw)):
-        if form and form not in forms:
-            forms.append(form)
+def _anchor_forms(raw: str) -> list[tuple[str, float]]:
+    """The words as typed, then without filler; each with the weight of its hits."""
+    forms: list[tuple[str, float]] = []
+    for form, weight in ((_norm(raw), 1.0), (_clean_anchor(raw), CLEANED_WEIGHT)):
+        if form and all(form != seen for seen, _ in forms):
+            forms.append((form, weight))
     return forms
 
 
@@ -249,7 +253,11 @@ def find_turns(turns: list[Turn], text: str, *, limit: int = 5) -> list[dict[str
         return []
     scored = []
     for turn in turns:
-        score, where = max(_score(anchor, turn) for anchor in anchors)
+        score, where = 0.0, "question"
+        for anchor, weight in anchors:
+            hit, place = _score(anchor, turn)
+            if hit * weight > score:
+                score, where = hit * weight, place
         if score > 0:
             scored.append((score, where, turn))
     scored.sort(key=lambda row: (-row[0], row[2].index))
@@ -348,6 +356,8 @@ def select_range(
             end = _turn_containing(turns, str(spec.get("toItemId"))) if spec.get("toItemId") else total
             if end is None:
                 raise RangeError("The saved range end no longer exists in this session; choose the range again.")
+        if start > end:
+            raise RangeError("The saved range now starts after it ends; choose the range again.")
         return {"start": start, "end": end, "openEnd": bool(spec.get("toLast"))}
 
     if spec.get("date"):

@@ -22,6 +22,7 @@ from orca_reader import (  # noqa: E402
     list_sessions,
     load_session,
     lookup_session_execution_host,
+    resolve_current_session_id,
     resolve_orca_user_data_dir,
 )
 from publishers import create_publisher, generate_slug, validate_slug  # noqa: E402
@@ -84,17 +85,46 @@ def _load_ledger(ledger_path: Path) -> dict[str, Any]:
     return data
 
 
-def _resolve_host(host: str | None, session_target: str, t3_home: str | None) -> str:
-    """Pick the app that owns the session: an explicit --host, else T3 Code when the
-    agent runs inside it (or the ID is a T3 thread), else Orca."""
+def _is_remote_source(source: str | None) -> bool:
+    return (source or "auto").strip() not in ("auto", "local")
+
+
+def _host_choice(host: str | None, source: str | None) -> str:
+    """The --host value, checked: remote sources hold only Orca sessions."""
     choice = (host or "auto").strip().lower()
     if choice not in VALID_HOSTS:
         raise ValueError(f"Unknown host '{host}'. Choose from: {', '.join(VALID_HOSTS)}")
+    if choice == "t3" and _is_remote_source(source):
+        raise ValueError(
+            "Remote sources hold Orca sessions; T3 Code threads are read from this machine. "
+            "Drop --source or use --host orca."
+        )
+    return choice
+
+
+def _resolve_host(host: str | None, session_target: str, t3_home: str | None, source: str | None = None) -> str:
+    """Pick the app that owns the session: an explicit --host; Orca for a remote
+    --source; else T3 Code when the agent runs inside it (or the ID is a T3
+    thread); else Orca."""
+    choice = _host_choice(host, source)
     if choice != "auto":
         return choice
+    if _is_remote_source(source):
+        return "orca"
     if session_target == "current":
         return "t3" if os.environ.get("T3CODE_THREAD_ID", "").strip() else "orca"
     return "t3" if has_thread(session_target, t3_home) else "orca"
+
+
+def _running_inside(session_id: str) -> bool:
+    """True when this command runs inside that conversation, so its newest turn
+    is the request being handled right now."""
+    if os.environ.get("T3CODE_THREAD_ID", "").strip() == session_id:
+        return True
+    try:
+        return resolve_current_session_id() == session_id
+    except Exception:
+        return False
 
 
 def _range_spec_from_args(args: argparse.Namespace) -> dict[str, Any] | None:
@@ -138,13 +168,12 @@ def _run_on_source(
 ) -> tuple[Any, str]:
     """Run `local()` or `remote(key, cfg)` for the session; returns (result, source key).
 
-    T3 Code threads are always read locally. Orca sessions follow `--source`:
-    'local', a remoteSources key, or 'auto' (local first, then the paired host).
+    T3 Code threads are always read locally (`_host_choice` refuses a remote
+    source for them). Orca sessions follow `--source`: 'local', a remoteSources
+    key, or 'auto' (local first, then the paired host).
     """
     src = (source or "auto").strip()
     if host == "t3":
-        if src not in ("auto", "local"):
-            raise ValueError("Remote sources hold Orca sessions; T3 Code threads are read from this machine.")
         return local(), "local"
     if src == "local":
         return local(), "local"
@@ -182,7 +211,9 @@ def _run_on_source(
                 try:
                     return remote(str(r_key), r_cfg), str(r_key)
                 except Exception as exc:
-                    if "not found" in str(exc).lower():
+                    # Try the next host only when this one lacks the session; a range
+                    # error carries a payload, and its text may quote "not found".
+                    if not getattr(exc, "payload", None) and "not found" in str(exc).lower():
                         continue
                     raise
         raise local_exc
@@ -321,8 +352,9 @@ def _describe_range_line(rng: dict[str, Any] | None) -> str:
 def _cmd_list(args: argparse.Namespace) -> int:
     cfg = _load_config(Path(args.config))
     src = (getattr(args, "source", None) or "local").strip()
+    host = _host_choice(getattr(args, "host", None), src)
     warnings: list[str] = []
-    if src not in ("local", "auto"):
+    if _is_remote_source(src):
         resolved = resolve_remote_source(cfg, src)
         if not resolved:
             raise KeyError(f"Remote source '{src}' is not configured in session-share.json.")
@@ -344,9 +376,6 @@ def _cmd_list(args: argparse.Namespace) -> int:
             for r in raw_rows
         ]
     else:
-        host = (getattr(args, "host", None) or "auto").strip().lower()
-        if host not in VALID_HOSTS:
-            raise ValueError(f"Unknown host '{host}'. Choose from: {', '.join(VALID_HOSTS)}")
         listers = {
             "orca": lambda: list_sessions(
                 args.user_data_dir,
@@ -405,7 +434,7 @@ def _cmd_list(args: argparse.Namespace) -> int:
 
 def _cmd_turns(args: argparse.Namespace) -> int:
     cfg = _load_config(Path(args.config))
-    host = _resolve_host(args.host, args.session, args.t3_home)
+    host = _resolve_host(args.host, args.session, args.t3_home, args.source)
     strip_last = _should_strip_last(args.session, args.keep_last_turn)
 
     def local() -> dict[str, Any]:
@@ -463,7 +492,7 @@ def _cmd_preview(args: argparse.Namespace) -> int:
     out_dir = Path(args.out).expanduser().resolve() if args.out else (DEFAULT_PREVIEW_DIR / slug)
     if out_dir.exists():
         shutil.rmtree(out_dir)
-    host = _resolve_host(args.host, args.session, args.t3_home)
+    host = _resolve_host(args.host, args.session, args.t3_home, getattr(args, "source", None))
 
     doc_meta, report_dict, stats, source_host = _build_sanitized_bundle(
         host=host,
@@ -522,7 +551,7 @@ def _cmd_publish(args: argparse.Namespace) -> int:
     range_spec = getattr(args, "stored_range", None) or _range_spec_from_args(args)
     if range_spec is None:
         raise RangeRequiredError()
-    host = _resolve_host(getattr(args, "host", None), args.session, args.t3_home)
+    host = _resolve_host(getattr(args, "host", None), args.session, args.t3_home, getattr(args, "source", None))
     strip_last = getattr(args, "stored_strip_last", None)
     if strip_last is None:
         strip_last = _should_strip_last(args.session, args.keep_last_turn)
@@ -616,9 +645,12 @@ def _cmd_update(args: argparse.Namespace) -> int:
     # A new range on the command line wins; otherwise keep the shared turns.
     # Shares made before ranges existed covered the whole session.
     args.stored_range = _range_spec_from_args(args) or entry.get("rangeSpec") or {"all": True}
-    # A share made from inside its own conversation keeps dropping the newest
-    # "share/update this" request when refreshed.
-    args.stored_strip_last = bool(entry.get("stripLastTurn")) and not args.keep_last_turn
+    # Refreshed from inside its own conversation, a share made there drops the
+    # newest turn again: the "update this" request. Run from anywhere else, that
+    # turn is ordinary conversation and stays.
+    args.stored_strip_last = (
+        bool(entry.get("stripLastTurn")) and not args.keep_last_turn and _running_inside(str(entry["sessionId"]))
+    )
     args.slug = slug
     return _cmd_publish(args)
 
