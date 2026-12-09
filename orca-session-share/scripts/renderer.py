@@ -824,44 +824,6 @@ def _clip_text(text: str, limit: int) -> str:
     return text[: limit - 1].rstrip() + "…"
 
 
-def _build_share_summary(doc: SessionDocument, toc_records: list[dict[str, Any]]) -> str:
-    """Build a concise one-line plain-text summary for clipboard sharing."""
-    summary_core = ""
-    for rec in toc_records:
-        joined = " ".join(rec.get("excerpt_parts") or []).strip()
-        if joined:
-            summary_core = joined
-            break
-    if not summary_core:
-        for rec in toc_records:
-            t = str(rec.get("title") or "").strip()
-            if t:
-                summary_core = t
-                break
-    if not summary_core:
-        summary_core = "Orca 导出的对话记录"
-
-    summary_core = re.sub(r"\s+", " ", summary_core).strip()
-    if len(summary_core) > 72:
-        cut = -1
-        for mark in ("。", "！", "？", ".", "!", "?"):
-            pos = summary_core.find(mark, 28, 72)
-            if pos != -1 and (cut == -1 or pos < cut):
-                cut = pos
-        if cut != -1:
-            summary_core = summary_core[: cut + 1].strip()
-        else:
-            summary_core = _clip_text(summary_core, 72)
-
-    if len(toc_records) >= 2:
-        suffix = f"（共 {len(toc_records)} 轮对话）"
-    elif len(toc_records) == 1 and doc.assets:
-        suffix = f"（含 {len(doc.assets)} 张图片）"
-    else:
-        suffix = ""
-    return summary_core + suffix
-
-
 def render_bundle(
     doc: SessionDocument,
     out_dir: str | Path,
@@ -1049,7 +1011,6 @@ def render_bundle(
     minimap_hidden_attr = "" if toc_records else " hidden"
     mobile_nav_hidden_attr = "" if len(toc_records) >= 2 else " hidden"
     toc_html = "".join(toc_items_list) or '<div class="toc-empty">暂无提问目录</div>'
-    share_summary = _build_share_summary(doc, toc_records)
 
     provider_label = doc.provider.capitalize() if doc.provider else "Orca"
     mode_label = {"clean": "纯净对话", "standard": "含思考与工具摘要", "full": "完整详情"}.get(mode, mode)
@@ -1067,7 +1028,6 @@ def render_bundle(
         provider=_esc(provider_label),
         mode_badge=_esc(mode_label),
         doc_meta_tail=_esc(doc_meta_tail),
-        share_summary=_esc(share_summary),
         default_style=_esc(style),
         pixel_font_css=build_font_face_css(),
         turn_count=user_turn_idx,
@@ -1315,7 +1275,8 @@ html[data-vt-wave="fallback"] .vt-wave {{
   to {{ clip-path: circle(calc(var(--vt-r, 150vmax) * 1.18) at var(--vt-x, 50%) var(--vt-y, 50%)); }}
 }}
 @keyframes vt-wave-sweep {{
-  from {{ --vt-p: 0; opacity: 1; }}
+  from {{ --vt-p: 0; opacity: 0; }}
+  4% {{ opacity: 1; }}
   86% {{ opacity: 1; }}
   to {{ --vt-p: 1.18; opacity: 0; }}
 }}
@@ -1337,13 +1298,13 @@ html[data-vt-dir="to-mira"]::view-transition-new(vt-wave) {{
 }}
 html[data-vt-dir="to-dark"]::view-transition-new(root),
 html[data-vt-dir="to-light"]::view-transition-new(root) {{
-  animation: vt-root-reveal 580ms var(--ease-smooth) both;
+  animation: vt-root-reveal 740ms cubic-bezier(0.42, 0, 0.2, 1) 60ms both;
 }}
 html[data-vt-dir="to-dark"]::view-transition-new(vt-wave),
 html[data-vt-dir="to-light"]::view-transition-new(vt-wave) {{
-  animation: vt-wave-sweep 580ms var(--ease-smooth) both;
-  -webkit-mask-image: radial-gradient(circle at var(--vt-x, 50%) var(--vt-y, 50%), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 44px), rgba(0, 0, 0, 0.65) calc(var(--vt-p) * var(--vt-r, 150vmax) - 6px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) + 12px));
-  mask-image: radial-gradient(circle at var(--vt-x, 50%) var(--vt-y, 50%), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 44px), rgba(0, 0, 0, 0.65) calc(var(--vt-p) * var(--vt-r, 150vmax) - 6px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) + 12px));
+  animation: vt-wave-sweep 740ms cubic-bezier(0.42, 0, 0.2, 1) 60ms both;
+  -webkit-mask-image: radial-gradient(circle at var(--vt-x, 50%) var(--vt-y, 50%), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 108px), rgba(0, 0, 0, 0.46) calc(var(--vt-p) * var(--vt-r, 150vmax) - 82px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 58px), rgba(0, 0, 0, 0.55) calc(var(--vt-p) * var(--vt-r, 150vmax) - 34px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) - 12px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) + 8px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) + 22px));
+  mask-image: radial-gradient(circle at var(--vt-x, 50%) var(--vt-y, 50%), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 108px), rgba(0, 0, 0, 0.46) calc(var(--vt-p) * var(--vt-r, 150vmax) - 82px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 58px), rgba(0, 0, 0, 0.55) calc(var(--vt-p) * var(--vt-r, 150vmax) - 34px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) - 12px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) + 8px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) + 22px));
 }}
 html[data-vt-dir="to-dark"] .theme-coin-btn,
 html[data-vt-dir="to-light"] .theme-coin-btn {{
@@ -1371,25 +1332,27 @@ html.dark[data-vt-dir="to-light"] .theme-coin-rotor {{
   isolation: auto;
 }}
 @keyframes vt-coin-old-flip {{
-  0% {{ transform: perspective(420px) rotateY(0deg) scale(1) translateY(0); opacity: 1; }}
-  46% {{ transform: perspective(420px) rotateY(86deg) scale(1.18) translateY(-3px); opacity: 1; }}
-  50% {{ transform: perspective(420px) rotateY(90deg) scale(1.18) translateY(-3px); opacity: 0; }}
-  100% {{ transform: perspective(420px) rotateY(180deg) scale(1) translateY(0); opacity: 0; }}
+  0% {{ transform: perspective(420px) rotateY(0deg) scale(1) translateY(0); opacity: 1; filter: brightness(1); }}
+  12% {{ transform: perspective(420px) rotateY(-14deg) scale(0.92) translateY(1px); opacity: 1; filter: brightness(0.96); }}
+  46% {{ transform: perspective(420px) rotateY(86deg) scale(1.26) translateY(-4px); opacity: 1; filter: brightness(1.35); }}
+  50% {{ transform: perspective(420px) rotateY(90deg) scale(1.26) translateY(-4px); opacity: 0; filter: brightness(1.35); }}
+  100% {{ transform: perspective(420px) rotateY(180deg) scale(1) translateY(0); opacity: 0; filter: brightness(1); }}
 }}
 @keyframes vt-coin-new-flip {{
-  0% {{ transform: perspective(420px) rotateY(-180deg) scale(1) translateY(0); opacity: 0; }}
-  50% {{ transform: perspective(420px) rotateY(-90deg) scale(1.18) translateY(-3px); opacity: 0; }}
-  52% {{ transform: perspective(420px) rotateY(-84deg) scale(1.18) translateY(-3px); opacity: 1; }}
-  84% {{ transform: perspective(420px) rotateY(10deg) scale(1.04) translateY(0); opacity: 1; }}
-  100% {{ transform: perspective(420px) rotateY(0deg) scale(1) translateY(0); opacity: 1; }}
+  0% {{ transform: perspective(420px) rotateY(-180deg) scale(1) translateY(0); opacity: 0; filter: brightness(1); }}
+  50% {{ transform: perspective(420px) rotateY(-90deg) scale(1.26) translateY(-4px); opacity: 0; filter: brightness(1.32); }}
+  54% {{ transform: perspective(420px) rotateY(-84deg) scale(1.26) translateY(-4px); opacity: 1; filter: brightness(1.32); }}
+  82% {{ transform: perspective(420px) rotateY(14deg) scale(1.06) translateY(0.5px); opacity: 1; filter: brightness(1.06); }}
+  92% {{ transform: perspective(420px) rotateY(-4deg) scale(0.99) translateY(0); opacity: 1; filter: brightness(1); }}
+  100% {{ transform: perspective(420px) rotateY(0deg) scale(1) translateY(0); opacity: 1; filter: brightness(1); }}
 }}
 ::view-transition-old(theme-coin) {{
-  animation: vt-coin-old-flip 560ms cubic-bezier(0.32, 0.72, 0.28, 1) both;
+  animation: vt-coin-old-flip 700ms cubic-bezier(0.28, 0.72, 0.24, 1) both;
   backface-visibility: hidden;
   mix-blend-mode: normal;
 }}
 ::view-transition-new(theme-coin) {{
-  animation: vt-coin-new-flip 560ms cubic-bezier(0.32, 0.72, 0.28, 1) both;
+  animation: vt-coin-new-flip 700ms cubic-bezier(0.28, 0.72, 0.24, 1) both;
   backface-visibility: hidden;
   mix-blend-mode: normal;
 }}
@@ -1623,18 +1586,20 @@ html[data-style="pixel"] .copy-btn[data-copied="true"] .icon-check.icon-pixel {{
   cursor: default;
 }}
 @keyframes coin-flip-to-dark {{
-  0% {{ transform: rotateY(0deg) scale(1) translateY(0); }}
-  36% {{ transform: rotateY(86deg) scale(1.13) translateY(-2.5px); }}
-  54% {{ transform: rotateY(108deg) scale(1.14) translateY(-2.5px); }}
-  82% {{ transform: rotateY(188deg) scale(1.03) translateY(0); }}
-  100% {{ transform: rotateY(180deg) scale(1) translateY(0); }}
+  0% {{ transform: rotateY(0deg) scale(1) translateY(0); filter: brightness(1); }}
+  12% {{ transform: rotateY(-14deg) scale(0.92) translateY(1px); filter: brightness(0.96); }}
+  48% {{ transform: rotateY(90deg) scale(1.26) translateY(-4px); filter: brightness(1.35); }}
+  82% {{ transform: rotateY(194deg) scale(1.06) translateY(0.5px); filter: brightness(1.06); }}
+  92% {{ transform: rotateY(176deg) scale(0.99) translateY(0); filter: brightness(1); }}
+  100% {{ transform: rotateY(180deg) scale(1) translateY(0); filter: brightness(1); }}
 }}
 @keyframes coin-flip-to-light {{
-  0% {{ transform: rotateY(180deg) scale(1) translateY(0); }}
-  36% {{ transform: rotateY(266deg) scale(1.13) translateY(-2.5px); }}
-  54% {{ transform: rotateY(288deg) scale(1.14) translateY(-2.5px); }}
-  82% {{ transform: rotateY(368deg) scale(1.03) translateY(0); }}
-  100% {{ transform: rotateY(360deg) scale(1) translateY(0); }}
+  0% {{ transform: rotateY(180deg) scale(1) translateY(0); filter: brightness(1); }}
+  12% {{ transform: rotateY(166deg) scale(0.92) translateY(1px); filter: brightness(0.96); }}
+  48% {{ transform: rotateY(270deg) scale(1.26) translateY(-4px); filter: brightness(1.35); }}
+  82% {{ transform: rotateY(374deg) scale(1.06) translateY(0.5px); filter: brightness(1.06); }}
+  92% {{ transform: rotateY(356deg) scale(0.99) translateY(0); filter: brightness(1); }}
+  100% {{ transform: rotateY(360deg) scale(1) translateY(0); filter: brightness(1); }}
 }}
 .theme-coin-btn {{
   position: relative;
@@ -1685,10 +1650,10 @@ html.dark .theme-coin-btn.is-pressed .theme-coin-rotor {{
   transform: rotateY(180deg) scale(0.93);
 }}
 .theme-coin-btn.is-flipping-dark .theme-coin-rotor {{
-  animation: coin-flip-to-dark 580ms var(--ease-out-expo) both;
+  animation: coin-flip-to-dark 700ms cubic-bezier(0.28, 0.72, 0.24, 1) both;
 }}
 .theme-coin-btn.is-flipping-light .theme-coin-rotor {{
-  animation: coin-flip-to-light 580ms var(--ease-out-expo) both;
+  animation: coin-flip-to-light 700ms cubic-bezier(0.28, 0.72, 0.24, 1) both;
 }}
 .coin-edge {{
   position: absolute;
@@ -3339,7 +3304,7 @@ html[data-style="pixel"] .lightbox.open img {{
           <rect x="10" y="10" width="4" height="4"/>
         </svg>
       </button>
-      <button type="button" class="ghost-btn icon-btn share-btn" id="share-btn" data-share-title="{title}" data-share-summary="{share_summary}" aria-label="复制分享链接与简介" title="复制分享链接与简介">
+      <button type="button" class="ghost-btn icon-btn share-btn" id="share-btn" data-share-title="{title}" aria-label="复制会话标题与链接" title="复制会话标题与链接">
         <svg class="icon-share icon-modern" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"></path>
           <polyline points="16 6 12 2 8 6"></polyline>
@@ -3768,24 +3733,72 @@ html[data-style="pixel"] .lightbox.open img {{
       return;
     }}
 
+    var isPx = getStyle() === 'pixel';
     if (typeof ctx.createConicGradient === 'function') {{
-      var eg = ctx.createConicGradient(0, cx, cy);
+      var eg = ctx.createConicGradient(0.25, cx, cy);
       if (dir === 'to-dark') {{
-        eg.addColorStop(0.0, 'rgba(108, 155, 242, 0.34)');
-        eg.addColorStop(0.35, 'rgba(124, 92, 224, 0.28)');
-        eg.addColorStop(0.7, 'rgba(19, 22, 28, 0.30)');
-        eg.addColorStop(1.0, 'rgba(108, 155, 242, 0.34)');
+        eg.addColorStop(0.0, 'rgba(108, 155, 242, 0.86)');
+        eg.addColorStop(0.28, 'rgba(147, 118, 242, 0.78)');
+        eg.addColorStop(0.56, 'rgba(210, 232, 255, 0.84)');
+        eg.addColorStop(0.82, 'rgba(24, 34, 64, 0.72)');
+        eg.addColorStop(1.0, 'rgba(108, 155, 242, 0.86)');
       }} else {{
-        eg.addColorStop(0.0, 'rgba(255, 253, 248, 0.62)');
-        eg.addColorStop(0.35, 'rgba(236, 106, 82, 0.24)');
-        eg.addColorStop(0.7, 'rgba(108, 155, 242, 0.26)');
-        eg.addColorStop(1.0, 'rgba(255, 253, 248, 0.62)');
+        eg.addColorStop(0.0, 'rgba(255, 251, 234, 0.92)');
+        eg.addColorStop(0.28, 'rgba(245, 191, 78, 0.84)');
+        eg.addColorStop(0.56, 'rgba(236, 112, 82, 0.76)');
+        eg.addColorStop(0.82, 'rgba(126, 174, 255, 0.62)');
+        eg.addColorStop(1.0, 'rgba(255, 251, 234, 0.92)');
       }}
       ctx.fillStyle = eg;
     }} else {{
-      ctx.fillStyle = dir === 'to-dark' ? 'rgba(108, 155, 242, 0.30)' : 'rgba(236, 106, 82, 0.24)';
+      var elg = ctx.createLinearGradient(0, 0, vw, vh);
+      if (dir === 'to-dark') {{
+        elg.addColorStop(0, 'rgba(108, 155, 242, 0.84)');
+        elg.addColorStop(0.5, 'rgba(147, 118, 242, 0.78)');
+        elg.addColorStop(1, 'rgba(210, 232, 255, 0.84)');
+      }} else {{
+        elg.addColorStop(0, 'rgba(255, 251, 234, 0.90)');
+        elg.addColorStop(0.5, 'rgba(245, 191, 78, 0.82)');
+        elg.addColorStop(1, 'rgba(236, 112, 82, 0.76)');
+      }}
+      ctx.fillStyle = elg;
     }}
     ctx.fillRect(0, 0, vw, vh);
+
+    if (isPx) {{
+      var spPitch = vw <= 640 ? 10 : 12;
+      var spCols = Math.ceil(vw / spPitch);
+      var spRows = Math.ceil(vh / spPitch);
+      var spBayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+      var spPal = dir === 'to-dark'
+        ? ['#dceaff', '#6c9bf2', '#9d85f2', '#f7d674', '#1a243d']
+        : ['#fffdf3', '#f5c451', '#ec6a52', '#ffe7a0', '#6c9bf2'];
+      for (var sr = 0; sr < spRows; sr++) {{
+        for (var sc = 0; sc < spCols; sc++) {{
+          var spx = sc * spPitch;
+          var spy = sr * spPitch;
+          var sdx = (spx + spPitch * 0.5) - cx;
+          var sdy = (spy + spPitch * 0.5) - cy;
+          var sWave = Math.sin(Math.atan2(sdy, sdx) * 8 + Math.hypot(sdx, sdy) * 0.04) * 2.2;
+          var sScore = spBayer[((sr & 3) << 2) | (sc & 3)] + sWave;
+          if (sScore < 7.5) continue;
+          var sh = ((sc * 73856093) ^ (sr * 19349663)) >>> 0;
+          ctx.fillStyle = spPal[sh % spPal.length];
+          if (sScore > 12.8) {{
+            var big = Math.max(4, spPitch - 4);
+            var boff = Math.floor((spPitch - big) * 0.5);
+            ctx.globalAlpha = 0.90;
+            ctx.fillRect(spx + boff, spy + boff, big, big);
+          }} else {{
+            var sxOff = (sh & 3) + 1;
+            var syOff = ((sh >> 2) & 3) + 1;
+            ctx.globalAlpha = 0.78;
+            ctx.fillRect(spx + sxOff, spy + syOff, 4, 4);
+          }}
+        }}
+      }}
+      ctx.globalAlpha = 1;
+    }}
   }}
 
   function paintWaveCanvas(dir, cx, cy, vw, vh, targetDark) {{
@@ -3860,11 +3873,12 @@ html[data-style="pixel"] .lightbox.open img {{
       var ctx = vtCanvas.getContext('2d');
       if (ctx) {{
         rootEl.setAttribute('data-vt-wave', 'fallback');
-        var dur = 520;
+        var isThemeWave = dir === 'to-dark' || dir === 'to-light';
+        var dur = isThemeWave ? 640 : 520;
         var swapped = false;
         var t0 = performance.now();
-        var bandIn = dir === 'to-dark' || dir === 'to-light' ? 44 : 100;
-        var bandOut = dir === 'to-dark' || dir === 'to-light' ? 12 : 24;
+        var bandIn = isThemeWave ? 108 : 100;
+        var bandOut = isThemeWave ? 22 : 24;
         var drawStep = function (now) {{
           var rawT = Math.min(1, Math.max(0, (now - t0) / dur));
           var eased = 1 - Math.pow(1 - rawT, 3);
@@ -3883,10 +3897,19 @@ html[data-style="pixel"] .lightbox.open img {{
           ctx.drawImage(offWaveCanvas, 0, 0, vw, vh);
           ctx.globalCompositeOperation = 'destination-in';
           var maskGrad = ctx.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
-          maskGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-          maskGrad.addColorStop(0.55, 'rgba(0, 0, 0, 1)');
-          maskGrad.addColorStop(0.84, 'rgba(0, 0, 0, 1)');
-          maskGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          if (isThemeWave) {{
+            maskGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+            maskGrad.addColorStop(0.24, 'rgba(0, 0, 0, 0.45)');
+            maskGrad.addColorStop(0.44, 'rgba(0, 0, 0, 0)');
+            maskGrad.addColorStop(0.72, 'rgba(0, 0, 0, 1)');
+            maskGrad.addColorStop(0.88, 'rgba(0, 0, 0, 1)');
+            maskGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          }} else {{
+            maskGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+            maskGrad.addColorStop(0.55, 'rgba(0, 0, 0, 1)');
+            maskGrad.addColorStop(0.84, 'rgba(0, 0, 0, 1)');
+            maskGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          }}
           ctx.fillStyle = maskGrad;
           ctx.fillRect(0, 0, vw, vh);
           ctx.globalAlpha = 1;
@@ -3950,7 +3973,7 @@ html[data-style="pixel"] .lightbox.open img {{
     if (coinFlipTimer) clearTimeout(coinFlipTimer);
     coinFlipTimer = setTimeout(function () {{
       themeToggleBtn.classList.remove('is-flipping-dark', 'is-flipping-light');
-    }}, 620);
+    }}, 740);
   }}
   function setDarkTheme(dark, originEl) {{
     var nextDark = !!dark;
@@ -4364,20 +4387,19 @@ html[data-style="pixel"] .lightbox.open img {{
       triggerHaptic(10, shareBtn);
       var cleanUrl = buildShareUrl();
       var shareTitle = shareBtn.getAttribute('data-share-title') || document.title || 'Orca 对话分享';
-      var shareSummary = shareBtn.getAttribute('data-share-summary') || '';
-      var payload = '【' + shareTitle + '】\\n' + (shareSummary ? shareSummary + '\\n' : '') + cleanUrl;
+      var payload = shareTitle + '\\n' + cleanUrl;
       copyTextReliable(payload).then(function (ok) {{
         if (!ok) {{
           showShareToast('复制失败，请手动复制地址栏链接', 2200);
           return;
         }}
         shareBtn.setAttribute('data-copied', 'true');
-        shareBtn.setAttribute('aria-label', '已复制分享链接与简介');
-        showShareToast('已复制网页简介与链接', 2000);
+        shareBtn.setAttribute('aria-label', '已复制会话标题与链接');
+        showShareToast('已复制标题与链接', 2000);
         clearTimeout(shareBtn._shareTimer);
         shareBtn._shareTimer = setTimeout(function () {{
           shareBtn.removeAttribute('data-copied');
-          shareBtn.setAttribute('aria-label', '复制分享链接与简介');
+          shareBtn.setAttribute('aria-label', '复制会话标题与链接');
         }}, 1800);
       }});
     }});
