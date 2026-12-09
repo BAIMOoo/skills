@@ -731,7 +731,7 @@ class TestReaderAndRenderer(unittest.TestCase):
             "--config", str(cfg_file),
             "--ledger", str(ledger_file),
             "--user-data-dir", str(self.user_data),
-            "publish", "--session", self.sid, "--slug", "TestSlug_123456", "--json",
+            "publish", "--session", self.sid, "--slug", "TestSlug_123456", "--all", "--json",
         ])
         self.assertEqual(rc, 0)
         pub_html_path = preview_dir / "TestSlug_123456" / "index.html"
@@ -872,6 +872,55 @@ class TestReaderAndRenderer(unittest.TestCase):
         self.assertFalse((out_bundle / remote_source.META_FILENAME).exists())
         self.assertEqual(len(list((out_bundle / "assets").glob("*.png"))), 2)
         self.assertTrue((out_bundle / "visuals" / "chart.html").is_file())
+
+    def test_remote_turns_and_range(self) -> None:
+        import turn_range
+
+        def _local_runner(bootstrap_code: str, stdin_bytes: bytes) -> bytes:
+            proc = subprocess.run(
+                [sys.executable, "-c", bootstrap_code],
+                input=stdin_bytes,
+                capture_output=True,
+                timeout=30,
+                check=False,
+            )
+            if proc.returncode != 0:
+                raise remote_source._remote_failure(proc.returncode, proc.stderr.decode("utf-8", errors="replace"))
+            return proc.stdout
+
+        source_cfg = {"name": "Mock Remote", "userDataDir": str(self.user_data), "_runner": _local_runner}
+        local_doc, _ = sanitizer.sanitize_session(orca_reader.load_session(self.sid, self.user_data), mode="clean")
+        local_rows = [(t.index, turn_range.turn_row(t)["question"]) for t in turn_range.build_turns(local_doc)]
+        listed = remote_source.list_remote_turns(
+            source_cfg,
+            session_target=self.sid,
+            strip_last_turn=False,
+            since_clear=False,
+            search=None,
+            scripts_dir=SCRIPTS_DIR,
+        )
+        self.assertEqual([(r["index"], r["question"]) for r in listed["turns"]], local_rows)
+
+        export_args = dict(
+            session_target=self.sid,
+            mode="clean",
+            redact=True,
+            since_clear=False,
+            title_override=None,
+            scripts_dir=SCRIPTS_DIR,
+        )
+        doc_meta, _, _ = remote_source.export_remote_bundle(
+            source_cfg, range_spec={"from": "1", "to": "1"}, out_dir=self.root / "remote_range", **export_args
+        )
+        self.assertEqual((doc_meta["range"]["from"], doc_meta["range"]["to"]), (1, 1))
+        self.assertIn("fromItemId", doc_meta["rangeSpec"])
+
+        with self.assertRaises(remote_source.RemoteSourceError) as ctx:
+            remote_source.export_remote_bundle(
+                source_cfg, range_spec={"from": "99"}, out_dir=self.root / "remote_bad", **export_args
+            )
+        self.assertIn("does not exist", str(ctx.exception))
+        self.assertTrue(ctx.exception.payload["needsRange"])
 
 
 if __name__ == "__main__":

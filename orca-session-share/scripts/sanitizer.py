@@ -228,26 +228,33 @@ def _should_keep_item(item: ChatItem, mode: str) -> bool:
     return False
 
 
+_SHARE_KEYWORDS = ("分享", "公网链接", "导出", "share", "export", "orca-session-share")
+
+
 def _strip_trailing_share_turn(items: list[ChatItem], report: RedactionReport) -> list[ChatItem]:
-    """Drop the trailing user turn (e.g. 'share this session') when appropriate."""
-    user_indices = [i for i, it in enumerate(items) if it.kind == "message" and it.role == "user"]
-    if len(user_indices) <= 1:
-        return items
-    last_user_idx = user_indices[-1]
-    tail = items[last_user_idx:]
-    has_completed_assistant = any(
-        it.kind == "message" and it.role == "assistant" and it.is_completed_turn and it.text.strip()
-        for it in tail
-    )
-    last_user_text = items[last_user_idx].text.lower()
-    looks_like_share = any(
-        kw in last_user_text
-        for kw in ("分享", "公网链接", "share", "export", "orca-session-share")
-    )
-    if not has_completed_assistant or looks_like_share:
+    """Drop the trailing user turn (e.g. 'share this session') when appropriate.
+
+    Share requests right before it go too, so a back-and-forth about what to
+    share ("share this" -> "which part?" -> "from X to Y") does not end the page.
+    """
+    first = True
+    while True:
+        user_indices = [i for i, it in enumerate(items) if it.kind == "message" and it.role == "user"]
+        if len(user_indices) <= 1:
+            return items
+        last_user_idx = user_indices[-1]
+        tail = items[last_user_idx:]
+        has_completed_assistant = any(
+            it.kind == "message" and it.role == "assistant" and it.is_completed_turn and it.text.strip()
+            for it in tail
+        )
+        last_user_text = items[last_user_idx].text.lower()
+        looks_like_share = any(kw in last_user_text for kw in _SHARE_KEYWORDS)
+        if not (looks_like_share or (first and not has_completed_assistant)):
+            return items
         report.stripped_trailing_turns += 1
-        return items[:last_user_idx]
-    return items
+        items = items[:last_user_idx]
+        first = False
 
 
 def sanitize_session(
@@ -364,7 +371,7 @@ def sanitize_session(
     out_doc.assets = [a for a in out_doc.assets if a.asset_id in used_asset_ids]
     out_doc.visuals = [v for v in out_doc.visuals if v.visual_id in used_visual_ids]
     if not out_doc.title:
-        out_doc.title = f"Orca Session {out_doc.session_id[:8]}"
+        out_doc.title = f"{out_doc.app or 'Orca'} Session {out_doc.session_id[:8]}"
     return out_doc, report
 
 
