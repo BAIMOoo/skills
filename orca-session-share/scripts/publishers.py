@@ -228,7 +228,7 @@ class OrcaArtifactsPublisher:
 
         cli = os.environ.get("ORCA_CLI_COMMAND", "").strip() or "orca"
         proc = subprocess.run(
-            [cli, "artifacts", "share", str(index_file), "--json"],
+            [shutil.which(cli) or cli, "artifacts", "share", str(index_file), "--json"],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -258,7 +258,7 @@ class OrcaArtifactsPublisher:
     def revoke(self, slug: str) -> dict[str, Any]:
         cli = os.environ.get("ORCA_CLI_COMMAND", "").strip() or "orca"
         proc = subprocess.run(
-            [cli, "artifacts", "delete", slug, "--json"],
+            [shutil.which(cli) or cli, "artifacts", "delete", slug, "--json"],
             capture_output=True,
             text=True,
             encoding="utf-8",

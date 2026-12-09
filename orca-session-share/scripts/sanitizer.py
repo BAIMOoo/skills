@@ -228,8 +228,29 @@ def _should_keep_item(item: ChatItem, mode: str) -> bool:
     return False
 
 
+_SHARE_KEYWORDS = ("分享", "公网链接", "share", "orca-session-share")
+_SHARE_SCRIPT = "share_session.py"
+
+
+def _user_words(item: ChatItem) -> str:
+    """What the user typed, without the blocks Orca injects into user messages."""
+    return strip_orca_wrappers(item.text, RedactionReport(enabled=False)).lower()
+
+
+def _ran_share_script(turn: list[ChatItem]) -> bool:
+    return any(
+        it.kind == "tool-call" and _SHARE_SCRIPT in json.dumps(it.meta.get("input"), ensure_ascii=False, default=str)
+        for it in turn
+    )
+
+
 def _strip_trailing_share_turn(items: list[ChatItem], report: RedactionReport) -> list[ChatItem]:
-    """Drop the trailing user turn (e.g. 'share this session') when appropriate."""
+    """Drop the trailing user turn (e.g. 'share this session') when appropriate.
+
+    At most one turn before it goes too: the "share this" -> "which part?"
+    exchange, recognized by a share request the agent answered by running this
+    skill. Without that, "from X to Y" would leave the page ending on it.
+    """
     user_indices = [i for i, it in enumerate(items) if it.kind == "message" and it.role == "user"]
     if len(user_indices) <= 1:
         return items
@@ -239,15 +260,18 @@ def _strip_trailing_share_turn(items: list[ChatItem], report: RedactionReport) -
         it.kind == "message" and it.role == "assistant" and it.is_completed_turn and it.text.strip()
         for it in tail
     )
-    last_user_text = items[last_user_idx].text.lower()
-    looks_like_share = any(
-        kw in last_user_text
-        for kw in ("分享", "公网链接", "share", "export", "orca-session-share")
-    )
-    if not has_completed_assistant or looks_like_share:
-        report.stripped_trailing_turns += 1
-        return items[:last_user_idx]
-    return items
+    looks_like_share = any(kw in _user_words(items[last_user_idx]) for kw in _SHARE_KEYWORDS)
+    if has_completed_assistant and not looks_like_share:
+        return items
+    report.stripped_trailing_turns += 1
+    if len(user_indices) > 2:
+        prev_user_idx = user_indices[-2]
+        if any(kw in _user_words(items[prev_user_idx]) for kw in _SHARE_KEYWORDS) and _ran_share_script(
+            items[prev_user_idx:last_user_idx]
+        ):
+            report.stripped_trailing_turns += 1
+            return items[:prev_user_idx]
+    return items[:last_user_idx]
 
 
 def sanitize_session(
@@ -364,7 +388,7 @@ def sanitize_session(
     out_doc.assets = [a for a in out_doc.assets if a.asset_id in used_asset_ids]
     out_doc.visuals = [v for v in out_doc.visuals if v.visual_id in used_visual_ids]
     if not out_doc.title:
-        out_doc.title = f"Orca Session {out_doc.session_id[:8]}"
+        out_doc.title = f"{out_doc.app or 'Orca'} Session {out_doc.session_id[:8]}"
     return out_doc, report
 
 

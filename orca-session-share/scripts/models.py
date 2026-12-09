@@ -57,17 +57,18 @@ class SessionSummary:
     session_id: str
     provider: str
     title: str
-    source: str  # "domain-db" | "session-search"
+    source: str  # "domain-db" | "session-search" | "t3-statev2"
     created_at: int = 0
     updated_at: int = 0
     message_count: int = 0
     workspace_id: str = ""
     branch: str = ""
+    host: str = "orca"  # "orca" | "t3"
 
 
 @dataclass
 class SessionDocument:
-    """Normalized Orca session ready for sanitization and rendering."""
+    """Normalized Orca or T3 Code session ready for sanitization and rendering."""
 
     session_id: str
     provider: str
@@ -77,6 +78,8 @@ class SessionDocument:
     updated_at: int = 0
     workspace_id: str = ""
     branch: str = ""
+    host: str = "orca"  # "orca" | "t3"
+    app: str = "Orca"  # app name shown on the page ("Orca" | "T3 Code")
     items: list[ChatItem] = field(default_factory=list)
     assets: list[AssetRef] = field(default_factory=list)
     visuals: list[VisualRef] = field(default_factory=list)

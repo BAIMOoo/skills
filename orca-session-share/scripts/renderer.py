@@ -1,4 +1,4 @@
-"""Render a sanitized Orca SessionDocument into a self-contained static HTML bundle."""
+"""Render a sanitized Orca or T3 Code SessionDocument into a self-contained static HTML bundle."""
 
 from __future__ import annotations
 
@@ -836,6 +836,7 @@ def render_bundle(
         raise ValueError(f"Unsupported style: {style!r} (expected one of {VALID_STYLES})")
     dest = Path(out_dir)
     dest.mkdir(parents=True, exist_ok=True)
+    app_name = doc.app or "Orca"
 
     # Copy image assets
     for asset in doc.assets:
@@ -927,7 +928,7 @@ def render_bundle(
             asst_head = (
                 f'<div class="msg-asst-meta">'
                 f"{_ORCA_MARK_SVG}"
-                f'<span class="asst-name">Orca</span>'
+                f'<span class="asst-name">{_esc(app_name)}</span>'
                 f'<span class="asst-provider">{_esc(doc.provider)}</span>'
                 f"{ts_span}"
                 f"</div>"
@@ -1012,7 +1013,7 @@ def render_bundle(
     mobile_nav_hidden_attr = "" if len(toc_records) >= 2 else " hidden"
     toc_html = "".join(toc_items_list) or '<div class="toc-empty">暂无提问目录</div>'
 
-    provider_label = doc.provider.capitalize() if doc.provider else "Orca"
+    provider_label = doc.provider.capitalize() if doc.provider else app_name
     mode_label = {"clean": "纯净对话", "standard": "含思考与工具摘要", "full": "完整详情"}.get(mode, mode)
     updated_str = _format_ts(doc.updated_at or doc.created_at)
 
@@ -1032,6 +1033,7 @@ def render_bundle(
 
     page_html = _HTML_TEMPLATE.format(
         title=_esc(doc.title),
+        app_name=_esc(app_name),
         provider=_esc(provider_label),
         mode_badge=_esc(mode_label),
         doc_meta_tail=_esc(doc_meta_tail),
@@ -1056,7 +1058,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="robots" content="noindex, nofollow, noarchive" />
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Ccircle cx='12' cy='12' r='10' fill='%232a58c0'/%3E%3Cpath d='M8.5 14.2c1.2 1.8 4.9 1.9 6.8-.3 1.4-1.6 1.2-4.6-.8-6-1.9-1.3-4.9-.8-6.1 1.1-.8 1.3-.7 3.7.1 5.2Z' fill='%23ffffff' fill-opacity='0.22' stroke='%23ffffff' stroke-width='1.7'/%3E%3Ccircle cx='14.2' cy='10.2' r='1.3' fill='%23ffffff'/%3E%3C/svg%3E" />
-<title>{title} | Orca</title>
+<title>{title} | {app_name}</title>
 <script>
 (function () {{
   try {{
@@ -3672,7 +3674,7 @@ html[data-style="pixel"] .lightbox.open img {{
           <rect x="10" y="7" width="2" height="1" fill="var(--bg)"/>
           <rect x="6" y="11" width="4" height="1" fill="var(--bg)"/>
         </svg>
-        <span class="brand-wordmark">Orca</span>
+        <span class="brand-wordmark">{app_name}</span>
       </a>
       <span class="topbar-sep" aria-hidden="true">/</span>
       <span class="topbar-doc-title" title="{title}">{title}</span>
@@ -3853,7 +3855,7 @@ html[data-style="pixel"] .lightbox.open img {{
     </main>
 
     <footer class="doc-footer">
-      <span>Exported from Orca · {provider} · {mode_badge}</span>
+      <span>Exported from {app_name} · {provider} · {mode_badge}</span>
       <span>{updated_at}</span>
     </footer>
   </div>

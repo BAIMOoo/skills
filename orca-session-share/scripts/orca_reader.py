@@ -7,6 +7,7 @@ import json
 import mimetypes
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -53,7 +54,7 @@ def resolve_current_session_id(timeout_s: float = 10.0) -> str:
     cli = os.environ.get("ORCA_CLI_COMMAND", "").strip() or "orca"
     try:
         proc = subprocess.run(
-            [cli, "status", "--json"],
+            [shutil.which(cli) or cli, "status", "--json"],
             capture_output=True,
             text=True,
             encoding="utf-8",
