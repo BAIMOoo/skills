@@ -1259,6 +1259,13 @@ html[data-vt-wave="on"] .vt-wave {{
 html[data-vt-wave="fallback"] .vt-wave {{
   display: block;
 }}
+::view-transition,
+::view-transition-group(*),
+::view-transition-image-pair(*),
+::view-transition-old(*),
+::view-transition-new(*) {{
+  pointer-events: none !important;
+}}
 ::view-transition-group(root) {{
   animation: none;
 }}
@@ -1373,21 +1380,15 @@ html.dark[data-vt-dir="to-light"] .theme-coin-rotor {{
   backface-visibility: hidden;
   mix-blend-mode: normal;
 }}
+html[data-vt-dir="to-pixel"] .style-btn,
+html[data-vt-dir="to-mira"] .style-btn {{
+  transform: none !important;
+  transition: none !important;
+}}
 ::view-transition-new(theme-coin) {{
   animation: vt-coin-new-flip 460ms cubic-bezier(0.4, 0, 0.2, 1) both;
   backface-visibility: hidden;
   mix-blend-mode: normal;
-}}
-@keyframes style-icon-flip {{
-  0% {{ transform: scale(1); }}
-  45% {{ transform: scale(0.78); }}
-  100% {{ transform: scale(1); }}
-}}
-.style-btn.is-flipping svg {{
-  animation: style-icon-flip 260ms var(--ease-spring);
-}}
-html[data-style="pixel"] .style-btn.is-flipping svg {{
-  animation: style-icon-flip 220ms steps(3);
 }}
 
 html.theme-switching body,
@@ -1524,6 +1525,33 @@ html.theme-switching .toc-item {{
   padding: 0;
   justify-content: center;
   border-radius: 9px;
+}}
+.style-px-icon {{
+  --st-cell: 8px;
+  --st-gap: 2px;
+  display: grid;
+  grid-template-columns: repeat(2, var(--st-cell));
+  grid-template-rows: repeat(2, var(--st-cell));
+  gap: var(--st-gap);
+  width: calc(var(--st-cell) * 2 + var(--st-gap));
+  height: calc(var(--st-cell) * 2 + var(--st-gap));
+  flex-shrink: 0;
+  pointer-events: none;
+}}
+@media (max-width: 899px) {{
+  .style-px-icon {{ --st-cell: 7px; }}
+}}
+@media (max-width: 640px) {{
+  .style-px-icon {{ --st-cell: 6px; }}
+}}
+.st-sq {{
+  display: block;
+  box-sizing: border-box;
+  width: var(--st-cell);
+  height: var(--st-cell);
+  border-radius: 2px;
+  border: 1.5px solid currentColor;
+  background: transparent;
 }}
 .ghost-btn:hover {{
   background: var(--surface);
@@ -2700,7 +2728,7 @@ html.dark .theme-coin-btn.is-pressed .theme-coin-rotor {{
 
 @media (max-width: 1023px) {{
   .minimap-rail, .minimap-popover {{ display: none !important; }}
-  #toc-toggle {{ display: inline-flex; }}
+  #toc-toggle {{ display: inline-flex; width: 72px; padding: 0; justify-content: center; }}
   .mobile-turn-nav {{
     display: flex;
     animation: doc-enter 360ms var(--ease-out-expo) both;
@@ -2713,6 +2741,7 @@ html.dark .theme-coin-btn.is-pressed .theme-coin-rotor {{
   .top-actions {{ gap: 8px; }}
   .ghost-btn {{ padding: 0 9px; gap: 5px; }}
   .ghost-btn.icon-btn {{ width: 32px; padding: 0; justify-content: center; }}
+  #toc-toggle {{ width: 72px; padding: 0; }}
   .page-shell {{ padding: 12px 14px 108px; }}
   .doc-header {{ padding: 10px 0 20px; margin-bottom: 20px; }}
   .msg-user-card {{ max-width: 94%; padding: 11px 15px; }}
@@ -3080,8 +3109,25 @@ html[data-style="pixel"] .style-btn {{
   background: var(--card);
   color: var(--fg);
 }}
-html[data-style="pixel"] .style-btn .icon-pixel {{
-  color: var(--accent);
+html[data-style="pixel"] .style-btn:hover {{
+  transform: none;
+}}
+html[data-style="pixel"] .st-sq {{
+  border: 0;
+  border-radius: 0;
+}}
+html[data-style="pixel"] .st-sq-1 {{ background: #3662d4; }}
+html[data-style="pixel"] .st-sq-2 {{ background: #ed7864; }}
+html[data-style="pixel"] .st-sq-3 {{ background: #876ce8; }}
+html[data-style="pixel"] .st-sq-4 {{ background: #4eb882; }}
+html.dark[data-style="pixel"] .st-sq-1 {{ background: #5c8ef2; }}
+html.dark[data-style="pixel"] .st-sq-2 {{ background: #f28670; }}
+html.dark[data-style="pixel"] .st-sq-3 {{ background: #9d84f5; }}
+html.dark[data-style="pixel"] .st-sq-4 {{ background: #56c48e; }}
+html[data-style="pixel"] #toc-toggle {{
+  width: 68px;
+  padding: 0;
+  justify-content: center;
 }}
 @media (max-width: 640px) {{
   html[data-style="pixel"] .ghost-btn {{
@@ -3092,6 +3138,10 @@ html[data-style="pixel"] .style-btn .icon-pixel {{
     height: 28px;
     padding: 0;
     justify-content: center;
+  }}
+  html[data-style="pixel"] #toc-toggle {{
+    width: 68px;
+    padding: 0;
   }}
 }}
 html[data-style="pixel"] .share-btn[data-copied="true"] {{
@@ -3534,19 +3584,12 @@ html[data-style="pixel"] .lightbox.open img {{
     </div>
     <div class="top-actions">
       <button type="button" class="ghost-btn icon-btn style-btn" id="style-toggle" aria-label="切换为像素风格" aria-pressed="false" title="切换为像素风格">
-        <svg class="icon-modern" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="3" y="3" width="7" height="7" rx="1"></rect>
-          <rect x="14" y="3" width="7" height="7" rx="1"></rect>
-          <rect x="3" y="14" width="7" height="7" rx="1"></rect>
-          <rect x="14" y="14" width="7" height="7" rx="1"></rect>
-        </svg>
-        <svg class="icon-pixel" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
-          <rect x="2" y="2" width="4" height="4"/>
-          <rect x="10" y="2" width="4" height="4"/>
-          <rect x="6" y="6" width="4" height="4"/>
-          <rect x="2" y="10" width="4" height="4"/>
-          <rect x="10" y="10" width="4" height="4"/>
-        </svg>
+        <span class="style-px-icon" aria-hidden="true">
+          <span class="st-sq st-sq-1"></span>
+          <span class="st-sq st-sq-2"></span>
+          <span class="st-sq st-sq-3"></span>
+          <span class="st-sq st-sq-4"></span>
+        </span>
       </button>
       <button type="button" class="ghost-btn icon-btn share-btn" id="share-btn" data-share-title="{title}" aria-label="复制会话标题与链接" title="复制会话标题与链接">
         <svg class="icon-share icon-modern" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3962,7 +4005,46 @@ html[data-style="pixel"] .lightbox.open img {{
   var activeRootAnim = null;
   var fallbackRaf = null;
   var reactorRaf = null;
+  var deferredVtRaf = null;
+  var deferredVtTimer = null;
+  var vtWatchdog = null;
+  var transitionSeq = 0;
+  var logicalStyle = getStyle();
+  var logicalDark = isDark();
+  var cachedGridKey = '';
+  var cachedGrid = null;
   var offWaveCanvas = null;
+
+  function applyStyleDomSync(styleVal) {{
+    var normalized = styleVal === 'pixel' ? 'pixel' : 'mira';
+    if (getStyle() !== normalized) {{
+      document.documentElement.setAttribute('data-style', normalized);
+    }}
+    try {{ localStorage.setItem(styleKey, normalized); }} catch (e) {{}}
+    updateStyleControl();
+    syncPixelImages();
+    syncVisualThemes();
+    if (typeof updateScrollState === 'function' && topbar && progressBar) {{
+      updateScrollState();
+    }}
+  }}
+
+  function applyThemeDomSync(darkVal, triggerCoin) {{
+    var nextDark = !!darkVal;
+    if (isDark() !== nextDark) {{
+      document.documentElement.classList.toggle('dark', nextDark);
+    }}
+    document.documentElement.style.colorScheme = nextDark ? 'dark' : 'light';
+    try {{ localStorage.setItem('orca-share-theme', nextDark ? 'dark' : 'light'); }} catch (e) {{}}
+    updateThemeControl();
+    if (triggerCoin) triggerCoinFlip(nextDark);
+    syncVisualThemes();
+  }}
+
+  function reconcileLogicalDom() {{
+    if (getStyle() !== logicalStyle) applyStyleDomSync(logicalStyle);
+    if (isDark() !== logicalDark) applyThemeDomSync(logicalDark, false);
+  }}
 
   function clearWaveCanvas() {{
     if (!vtCanvas) return;
@@ -3974,6 +4056,20 @@ html[data-style="pixel"] .lightbox.open img {{
   }}
 
   function cancelActiveWave() {{
+    var wasActive = !!(deferredVtTimer || deferredVtRaf || vtWatchdog || fallbackRaf || reactorRaf || activeRootAnim || activeVt || document.documentElement.hasAttribute('data-vt-wave') || document.documentElement.hasAttribute('data-vt-dir'));
+    transitionSeq += 1;
+    if (deferredVtTimer) {{
+      window.clearTimeout(deferredVtTimer);
+      deferredVtTimer = null;
+    }}
+    if (deferredVtRaf) {{
+      window.cancelAnimationFrame(deferredVtRaf);
+      deferredVtRaf = null;
+    }}
+    if (vtWatchdog) {{
+      window.clearTimeout(vtWatchdog);
+      vtWatchdog = null;
+    }}
     if (fallbackRaf) {{
       window.cancelAnimationFrame(fallbackRaf);
       fallbackRaf = null;
@@ -3987,18 +4083,69 @@ html[data-style="pixel"] .lightbox.open img {{
       activeRootAnim = null;
     }}
     if (activeVt) {{
-      try {{ activeVt.skipTransition(); }} catch (e) {{}}
+      var oldVt = activeVt;
       activeVt = null;
+      try {{ oldVt.skipTransition(); }} catch (e) {{}}
     }}
     document.documentElement.removeAttribute('data-vt-wave');
     document.documentElement.removeAttribute('data-vt-dir');
     clearWaveCanvas();
+    return wasActive;
   }}
 
-  function buildReactorGrid(cx, cy, vw, vh) {{
-    var tile = vw <= 640 ? 8 : (vw < 900 ? 9 : 10);
-    var ox = Math.round(((cx - tile * 0.5) % tile + tile) % tile - tile);
-    var oy = Math.round(((cy - tile * 0.5) % tile + tile) % tile - tile);
+  function armVtWatchdog(seq, ms) {{
+    if (vtWatchdog) {{
+      window.clearTimeout(vtWatchdog);
+      vtWatchdog = null;
+    }}
+    vtWatchdog = window.setTimeout(function () {{
+      vtWatchdog = null;
+      if (seq !== transitionSeq) return;
+      if (activeRootAnim && activeRootAnim.playState === 'paused') return;
+      cancelActiveWave();
+      reconcileLogicalDom();
+    }}, ms);
+  }}
+
+  function cleanupCompletedVt(seq, vt) {{
+    if (seq !== transitionSeq || (vt && activeVt && activeVt !== vt)) return;
+    if (vtWatchdog) {{
+      window.clearTimeout(vtWatchdog);
+      vtWatchdog = null;
+    }}
+    if (reactorRaf) {{
+      window.cancelAnimationFrame(reactorRaf);
+      reactorRaf = null;
+    }}
+    if (activeRootAnim) {{
+      try {{ activeRootAnim.cancel(); }} catch (e) {{}}
+      activeRootAnim = null;
+    }}
+    activeVt = null;
+    document.documentElement.removeAttribute('data-vt-wave');
+    document.documentElement.removeAttribute('data-vt-dir');
+    clearWaveCanvas();
+    reconcileLogicalDom();
+  }}
+
+  function buildReactorGrid(cx, cy, vw, vh, anchorX, anchorY, tileOverride) {{
+    var tile = (typeof tileOverride === 'number' && tileOverride >= 7)
+      ? tileOverride
+      : (vw <= 640 ? 8 : (vw < 900 ? 9 : 10));
+    var ox, oy;
+    var iconCol = -9999;
+    var iconRow = -9999;
+    if (typeof anchorX === 'number' && typeof anchorY === 'number') {{
+      var ax = Math.round(anchorX);
+      var ay = Math.round(anchorY);
+      ox = ax - Math.ceil(ax / tile) * tile;
+      oy = ay - Math.ceil(ay / tile) * tile;
+      iconCol = Math.round((ax - ox) / tile);
+      iconRow = Math.round((ay - oy) / tile);
+    }} else {{
+      ox = Math.round(((cx - tile * 0.5) % tile + tile) % tile - tile);
+      oy = Math.round(((cy - tile * 0.5) % tile + tile) % tile - tile);
+    }}
     var tiles = [];
     for (var y = oy, row = 0; y < vh + tile; y += tile, row++) {{
       for (var x = ox, col = 0; x < vw + tile; x += tile, col++) {{
@@ -4012,7 +4159,19 @@ html[data-style="pixel"] .lightbox.open img {{
         var bucket = (h >>> 10) % 100;
         var cMix = (h >>> 6) % 100;
         var palIdx;
-        if (bucket < 26) {{
+        if (col === iconCol && row === iconRow) {{
+          palIdx = 2;
+          jitter = 0;
+        }} else if (col === iconCol + 1 && row === iconRow) {{
+          palIdx = 3;
+          jitter = 0;
+        }} else if (col === iconCol && row === iconRow + 1) {{
+          palIdx = 5;
+          jitter = 0;
+        }} else if (col === iconCol + 1 && row === iconRow + 1) {{
+          palIdx = 4;
+          jitter = 0;
+        }} else if (bucket < 26) {{
           palIdx = 0;
         }} else if (bucket < 42) {{
           palIdx = 1;
@@ -4055,6 +4214,16 @@ html[data-style="pixel"] .lightbox.open img {{
       totalSpan: totalSpan,
       s0: negOffset / totalSpan
     }};
+  }}
+
+  function getOrBuildReactorGrid(cx, cy, vw, vh, anchorX, anchorY, tileOverride) {{
+    var key = Math.round(cx) + ':' + Math.round(cy) + ':' + vw + ':' + vh + ':' +
+      (typeof anchorX === 'number' ? Math.round(anchorX) : 'n') + ':' +
+      (typeof anchorY === 'number' ? Math.round(anchorY) : 'n') + ':' + (tileOverride || 0);
+    if (cachedGrid && cachedGridKey === key) return cachedGrid;
+    cachedGridKey = key;
+    cachedGrid = buildReactorGrid(cx, cy, vw, vh, anchorX, anchorY, tileOverride);
+    return cachedGrid;
   }}
 
   function drawReactorFrame(ctx, grid, s, targetDark, isRetract) {{
@@ -4267,7 +4436,7 @@ html[data-style="pixel"] .lightbox.open img {{
     renderWavePatternTo(vtCanvas, dir, cx, cy, vw, vh, dpr, targetDark);
   }}
 
-  function runReactorTransition(dir, cx, cy, vw, vh, targetDark, applyDomFn) {{
+  function runReactorTransition(mySeq, dir, cx, cy, vw, vh, targetDark, anchorX, anchorY, tileOverride, applyDomFn) {{
     var rootEl = document.documentElement;
     var isRetract = dir === 'to-mira';
     var dur = isRetract ? 1580 : 1680;
@@ -4277,28 +4446,56 @@ html[data-style="pixel"] .lightbox.open img {{
         var grid = null;
         var localCx = cx;
         var localCy = cy;
+        var localAnchorX = anchorX;
+        var localAnchorY = anchorY;
         var rCtx = vtCanvas.getContext('2d');
         var dpr = vw >= 900 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
         var vt = document.startViewTransition(function () {{
+          if (mySeq !== transitionSeq) return;
           applyDomFn(true);
           rootEl.setAttribute('data-vt-wave', 'on');
           var cvRect = vtCanvas.getBoundingClientRect();
           var cw = cvRect && cvRect.width > 0 ? Math.round(cvRect.width) : vw;
           var ch = cvRect && cvRect.height > 0 ? Math.round(cvRect.height) : vh;
-          localCx = Number((cx - (cvRect ? cvRect.left : 0)).toFixed(1));
-          localCy = Number((cy - (cvRect ? cvRect.top : 0)).toFixed(1));
+          var cvLeft = cvRect ? cvRect.left : 0;
+          var cvTop = cvRect ? cvRect.top : 0;
+          var iconEl = styleToggleBtn ? styleToggleBtn.querySelector('.style-px-icon') : null;
+          if (iconEl && iconEl.getBoundingClientRect) {{
+            var ir = iconEl.getBoundingClientRect();
+            if (ir.width > 0 && ir.height > 0) {{
+              localCx = Number((ir.left + ir.width / 2 - cvLeft).toFixed(1));
+              localCy = Number((ir.top + ir.height / 2 - cvTop).toFixed(1));
+              localAnchorX = ir.left - cvLeft - 1;
+              localAnchorY = ir.top - cvTop - 1;
+            }} else {{
+              localCx = Number((cx - cvLeft).toFixed(1));
+              localCy = Number((cy - cvTop).toFixed(1));
+              localAnchorX = (typeof anchorX === 'number') ? (anchorX - cvLeft) : anchorX;
+              localAnchorY = (typeof anchorY === 'number') ? (anchorY - cvTop) : anchorY;
+            }}
+          }} else {{
+            localCx = Number((cx - cvLeft).toFixed(1));
+            localCy = Number((cy - cvTop).toFixed(1));
+            localAnchorX = (typeof anchorX === 'number') ? (anchorX - cvLeft) : anchorX;
+            localAnchorY = (typeof anchorY === 'number') ? (anchorY - cvTop) : anchorY;
+          }}
           rootEl.style.setProperty('--vt-x', localCx + 'px');
           rootEl.style.setProperty('--vt-y', localCy + 'px');
           vtCanvas.width = Math.max(1, Math.round(cw * dpr));
           vtCanvas.height = Math.max(1, Math.round(ch * dpr));
           rCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          grid = buildReactorGrid(localCx, localCy, cw, ch);
+          grid = getOrBuildReactorGrid(localCx, localCy, cw, ch, localAnchorX, localAnchorY, tileOverride);
           drawReactorFrame(rCtx, grid, 0, targetDark, isRetract);
         }});
+        if (mySeq !== transitionSeq) {{
+          try {{ vt.skipTransition(); }} catch (e) {{}}
+          return;
+        }}
         activeVt = vt;
+        armVtWatchdog(mySeq, dur + 700);
         if (vt.ready) {{
           vt.ready.then(function () {{
-            if (activeVt !== vt || !grid) return;
+            if (mySeq !== transitionSeq || activeVt !== vt || !grid) return;
             var endR = Math.ceil(grid.endR);
             var keyframes = isRetract
               ? [
@@ -4311,17 +4508,24 @@ html[data-style="pixel"] .lightbox.open img {{
                   {{ clipPath: 'circle(0px at ' + localCx + 'px ' + localCy + 'px)', offset: grid.s0 }},
                   {{ clipPath: 'circle(' + endR + 'px at ' + localCx + 'px ' + localCy + 'px)', offset: 1 }}
                 ];
-            var rootAnim = rootEl.animate(keyframes, {{
-              duration: dur,
-              delay: 30,
-              easing: easeCss,
-              fill: 'both',
-              pseudoElement: isRetract ? '::view-transition-old(root)' : '::view-transition-new(root)'
-            }});
+            var rootAnim;
+            try {{
+              rootAnim = rootEl.animate(keyframes, {{
+                duration: dur,
+                delay: 30,
+                easing: easeCss,
+                fill: 'both',
+                pseudoElement: isRetract ? '::view-transition-old(root)' : '::view-transition-new(root)'
+              }});
+            }} catch (err) {{
+              cancelActiveWave();
+              reconcileLogicalDom();
+              return;
+            }}
             activeRootAnim = rootAnim;
             var lastS = -1;
             var step = function () {{
-              if (activeVt !== vt) return;
+              if (mySeq !== transitionSeq || activeVt !== vt) return;
               var timing = rootAnim.effect ? rootAnim.effect.getComputedTiming() : null;
               var prog = timing && typeof timing.progress === 'number' ? timing.progress : 0;
               var s = Math.max(0, Math.min(1, prog));
@@ -4330,37 +4534,29 @@ html[data-style="pixel"] .lightbox.open img {{
                 rCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
                 drawReactorFrame(rCtx, grid, s, targetDark, isRetract);
               }}
-              if (s < 1 || rootAnim.playState === 'paused') {{
+              if (rootAnim.playState === 'paused' || (s < 1 && rootAnim.playState !== 'finished' && rootAnim.playState !== 'idle')) {{
                 reactorRaf = window.requestAnimationFrame(step);
               }} else {{
                 reactorRaf = null;
               }}
             }};
             reactorRaf = window.requestAnimationFrame(step);
-          }}).catch(function () {{}});
+          }}).catch(function () {{
+            if (mySeq === transitionSeq && activeVt === vt) {{
+              cancelActiveWave();
+              reconcileLogicalDom();
+            }}
+          }});
         }}
         if (vt.finished) {{
           vt.finished.catch(function () {{}}).then(function () {{
-            if (activeVt === vt) {{
-              if (reactorRaf) {{
-                window.cancelAnimationFrame(reactorRaf);
-                reactorRaf = null;
-              }}
-              if (activeRootAnim) {{
-                try {{ activeRootAnim.cancel(); }} catch (e) {{}}
-                activeRootAnim = null;
-              }}
-              activeVt = null;
-              rootEl.removeAttribute('data-vt-wave');
-              rootEl.removeAttribute('data-vt-dir');
-              clearWaveCanvas();
-            }}
+            cleanupCompletedVt(mySeq, vt);
           }});
         }}
         return;
       }} catch (e) {{
-        rootEl.removeAttribute('data-vt-wave');
-        rootEl.removeAttribute('data-vt-dir');
+        cancelActiveWave();
+        reconcileLogicalDom();
       }}
     }}
 
@@ -4369,13 +4565,15 @@ html[data-style="pixel"] .lightbox.open img {{
       var fDpr = vw >= 900 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
       vtCanvas.width = Math.max(1, Math.round(vw * fDpr));
       vtCanvas.height = Math.max(1, Math.round(vh * fDpr));
-      var fGrid = buildReactorGrid(cx, cy, vw, vh);
+      var fGrid = getOrBuildReactorGrid(cx, cy, vw, vh, anchorX, anchorY, tileOverride);
       rootEl.setAttribute('data-vt-wave', 'fallback');
       var fDur = isRetract ? 1450 : 1550;
       var swapAt = isRetract ? 0.56 : 0.44;
       var swapped = false;
       var t0 = performance.now();
+      armVtWatchdog(mySeq, fDur + 700);
       var drawFallback = function (now) {{
+        if (mySeq !== transitionSeq) return;
         var rawT = Math.min(1, Math.max(0, (now - t0) / fDur));
         var eased = rawT < 0.5 ? 4 * rawT * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
         if (!swapped && eased >= swapAt) {{
@@ -4388,10 +4586,7 @@ html[data-style="pixel"] .lightbox.open img {{
         if (rawT < 1) {{
           fallbackRaf = window.requestAnimationFrame(drawFallback);
         }} else {{
-          fallbackRaf = null;
-          rootEl.removeAttribute('data-vt-wave');
-          rootEl.removeAttribute('data-vt-dir');
-          clearWaveCanvas();
+          cleanupCompletedVt(mySeq, null);
         }}
       }};
       fallbackRaf = window.requestAnimationFrame(drawFallback);
@@ -4400,168 +4595,231 @@ html[data-style="pixel"] .lightbox.open img {{
 
     flashThemeTransition();
     applyDomFn(false);
+    reconcileLogicalDom();
   }}
 
-  function runDimensionTransition(dir, originEl, targetDark, applyDomFn) {{
+  function runDimensionTransition(dir, originEl, targetDark, needsTransitionFn, applyDomFn) {{
     var rootEl = document.documentElement;
-    cancelActiveWave();
+    var hadActive = cancelActiveWave();
+    var mySeq = transitionSeq;
 
-    if (prefersReduced) {{
-      applyDomFn(false);
-      return;
-    }}
-
-    var vw = rootEl.clientWidth || window.innerWidth || 1280;
-    var vh = rootEl.clientHeight || window.innerHeight || 800;
-    var cx = Number((vw / 2).toFixed(1));
-    var cy = Number((vh / 2).toFixed(1));
-    var measureEl = originEl;
-    if (originEl && originEl.parentElement && originEl.parentElement.classList && originEl.parentElement.classList.contains('haptic-host')) {{
-      measureEl = originEl.parentElement;
-    }}
-    if (measureEl && measureEl.getBoundingClientRect) {{
-      var rect = measureEl.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {{
-        cx = Number((rect.left + rect.width / 2).toFixed(1));
-        cy = Number((rect.top + rect.height / 2).toFixed(1));
+    function launch() {{
+      if (mySeq !== transitionSeq) return;
+      if (typeof needsTransitionFn === 'function' && !needsTransitionFn()) {{
+        reconcileLogicalDom();
+        return;
       }}
-    }}
-    var maxR = Math.ceil(Math.hypot(Math.max(cx, vw - cx), Math.max(cy, vh - cy))) + 24;
-    rootEl.style.setProperty('--vt-x', cx + 'px');
-    rootEl.style.setProperty('--vt-y', cy + 'px');
-    rootEl.style.setProperty('--vt-r', maxR + 'px');
-    rootEl.setAttribute('data-vt-dir', dir);
+      if (prefersReduced) {{
+        applyDomFn(false);
+        reconcileLogicalDom();
+        return;
+      }}
 
-    if (dir === 'to-pixel' || dir === 'to-mira') {{
-      runReactorTransition(dir, cx, cy, vw, vh, targetDark, applyDomFn);
-      return;
-    }}
+      var vw = rootEl.clientWidth || window.innerWidth || 1280;
+      var vh = rootEl.clientHeight || window.innerHeight || 800;
+      var cx = Number((vw / 2).toFixed(1));
+      var cy = Number((vh / 2).toFixed(1));
+      var anchorX = null;
+      var anchorY = null;
+      var tileOverride = 0;
 
-    if (typeof document.startViewTransition === 'function') {{
-      try {{
-        var vt = document.startViewTransition(function () {{
-          applyDomFn(true);
-          rootEl.setAttribute('data-vt-wave', 'on');
-          var cvRect = vtCanvas ? vtCanvas.getBoundingClientRect() : null;
-          var cw = cvRect && cvRect.width > 0 ? cvRect.width : vw;
-          var ch = cvRect && cvRect.height > 0 ? cvRect.height : vh;
-          var lcx = Number((cx - (cvRect ? cvRect.left : 0)).toFixed(1));
-          var lcy = Number((cy - (cvRect ? cvRect.top : 0)).toFixed(1));
-          rootEl.style.setProperty('--vt-x', lcx + 'px');
-          rootEl.style.setProperty('--vt-y', lcy + 'px');
-          paintWaveCanvas(dir, lcx, lcy, cw, ch, targetDark);
-        }});
-        activeVt = vt;
-        if (vt.ready && vt.ready.catch) vt.ready.catch(function () {{}});
-        if (vt.finished) {{
-          vt.finished.catch(function () {{}}).then(function () {{
-            if (activeVt === vt) {{
-              activeVt = null;
-              rootEl.removeAttribute('data-vt-wave');
-              rootEl.removeAttribute('data-vt-dir');
-              clearWaveCanvas();
-            }}
-          }});
+      rootEl.setAttribute('data-vt-dir', dir);
+
+      if (dir === 'to-pixel' || dir === 'to-mira') {{
+        var iconEl = styleToggleBtn ? styleToggleBtn.querySelector('.style-px-icon') : null;
+        var sqEl = iconEl ? iconEl.querySelector('.st-sq') : null;
+        if (iconEl && iconEl.getBoundingClientRect) {{
+          var ir = iconEl.getBoundingClientRect();
+          if (ir.width > 0 && ir.height > 0) {{
+            cx = Number((ir.left + ir.width / 2).toFixed(1));
+            cy = Number((ir.top + ir.height / 2).toFixed(1));
+            anchorX = ir.left - 1;
+            anchorY = ir.top - 1;
+          }}
         }}
-        return;
-      }} catch (e) {{
-        rootEl.removeAttribute('data-vt-wave');
-        rootEl.removeAttribute('data-vt-dir');
-      }}
-    }}
-
-    if (vtCanvas && vtCanvas.getContext) {{
-      var dpr = Math.min(window.devicePixelRatio || 1, 2);
-      vtCanvas.width = Math.max(1, Math.round(vw * dpr));
-      vtCanvas.height = Math.max(1, Math.round(vh * dpr));
-      if (!offWaveCanvas) offWaveCanvas = document.createElement('canvas');
-      renderWavePatternTo(offWaveCanvas, dir, cx, cy, vw, vh, dpr, targetDark);
-
-      var ctx = vtCanvas.getContext('2d');
-      if (ctx) {{
-        rootEl.setAttribute('data-vt-wave', 'fallback');
-        var isThemeWave = dir === 'to-dark' || dir === 'to-light';
-        var dur = isThemeWave ? 640 : 860;
-        var swapped = false;
-        var t0 = performance.now();
-        var bandIn = isThemeWave ? 108 : 108;
-        var bandOut = isThemeWave ? 22 : 22;
-        var drawStep = function (now) {{
-          var rawT = Math.min(1, Math.max(0, (now - t0) / dur));
-          var eased = isThemeWave
-            ? (1 - Math.pow(1 - rawT, 3))
-            : (rawT < 0.5 ? 4 * rawT * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 3) / 2);
-          if (!swapped && rawT >= 0.36) {{
-            swapped = true;
-            flashThemeTransition();
-            applyDomFn(false);
+        if (sqEl && sqEl.getBoundingClientRect) {{
+          var sr = sqEl.getBoundingClientRect();
+          if (sr.width >= 5) {{
+            tileOverride = Math.round(sr.width) + 2;
           }}
-          var r = eased * 1.18 * maxR;
-          var rOuter = Math.max(2, r + bandOut);
-          var rInner = Math.max(0, r - bandIn);
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          ctx.globalCompositeOperation = 'source-over';
-          ctx.clearRect(0, 0, vw, vh);
-          ctx.globalAlpha = rawT > 0.84 ? Math.max(0, 1 - (rawT - 0.84) / 0.16) : 1;
-          ctx.drawImage(offWaveCanvas, 0, 0, vw, vh);
-          ctx.globalCompositeOperation = 'destination-in';
-          var maskGrad = ctx.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
-          if (isThemeWave) {{
-            maskGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-            maskGrad.addColorStop(0.24, 'rgba(0, 0, 0, 0.45)');
-            maskGrad.addColorStop(0.44, 'rgba(0, 0, 0, 0)');
-            maskGrad.addColorStop(0.72, 'rgba(0, 0, 0, 1)');
-            maskGrad.addColorStop(0.88, 'rgba(0, 0, 0, 1)');
-            maskGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-          }} else {{
-            maskGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-            maskGrad.addColorStop(0.55, 'rgba(0, 0, 0, 1)');
-            maskGrad.addColorStop(0.84, 'rgba(0, 0, 0, 1)');
-            maskGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        }}
+        if (anchorX === null && originEl && originEl.getBoundingClientRect) {{
+          var fallbackRect = originEl.getBoundingClientRect();
+          if (fallbackRect.width > 0 && fallbackRect.height > 0) {{
+            cx = Number((fallbackRect.left + fallbackRect.width / 2).toFixed(1));
+            cy = Number((fallbackRect.top + fallbackRect.height / 2).toFixed(1));
           }}
-          ctx.fillStyle = maskGrad;
-          ctx.fillRect(0, 0, vw, vh);
-          ctx.globalAlpha = 1;
-
-          if (rawT < 1) {{
-            fallbackRaf = window.requestAnimationFrame(drawStep);
-          }} else {{
-            fallbackRaf = null;
-            rootEl.removeAttribute('data-vt-wave');
-            rootEl.removeAttribute('data-vt-dir');
-            clearWaveCanvas();
-          }}
-        }};
-        fallbackRaf = window.requestAnimationFrame(drawStep);
+        }}
+        var rPx = Math.ceil(Math.hypot(Math.max(cx, vw - cx), Math.max(cy, vh - cy))) + 24;
+        rootEl.style.setProperty('--vt-x', cx + 'px');
+        rootEl.style.setProperty('--vt-y', cy + 'px');
+        rootEl.style.setProperty('--vt-r', rPx + 'px');
+        runReactorTransition(mySeq, dir, cx, cy, vw, vh, targetDark, anchorX, anchorY, tileOverride, applyDomFn);
         return;
       }}
+
+      var measureEl = originEl;
+      if (originEl && originEl.parentElement && originEl.parentElement.classList && originEl.parentElement.classList.contains('haptic-host')) {{
+        measureEl = originEl.parentElement;
+      }}
+      if (measureEl && measureEl.getBoundingClientRect) {{
+        var rect = measureEl.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {{
+          cx = Number((rect.left + rect.width / 2).toFixed(1));
+          cy = Number((rect.top + rect.height / 2).toFixed(1));
+        }}
+      }}
+      var maxR = Math.ceil(Math.hypot(Math.max(cx, vw - cx), Math.max(cy, vh - cy))) + 24;
+      rootEl.style.setProperty('--vt-x', cx + 'px');
+      rootEl.style.setProperty('--vt-y', cy + 'px');
+      rootEl.style.setProperty('--vt-r', maxR + 'px');
+
+      if (typeof document.startViewTransition === 'function') {{
+        try {{
+          var vt = document.startViewTransition(function () {{
+            if (mySeq !== transitionSeq) return;
+            applyDomFn(true);
+            rootEl.setAttribute('data-vt-wave', 'on');
+            var cvRect = vtCanvas ? vtCanvas.getBoundingClientRect() : null;
+            var cw = cvRect && cvRect.width > 0 ? cvRect.width : vw;
+            var ch = cvRect && cvRect.height > 0 ? cvRect.height : vh;
+            var lcx = Number((cx - (cvRect ? cvRect.left : 0)).toFixed(1));
+            var lcy = Number((cy - (cvRect ? cvRect.top : 0)).toFixed(1));
+            rootEl.style.setProperty('--vt-x', lcx + 'px');
+            rootEl.style.setProperty('--vt-y', lcy + 'px');
+            paintWaveCanvas(dir, lcx, lcy, cw, ch, targetDark);
+          }});
+          if (mySeq !== transitionSeq) {{
+            try {{ vt.skipTransition(); }} catch (e) {{}}
+            return;
+          }}
+          activeVt = vt;
+          armVtWatchdog(mySeq, 1500);
+          if (vt.ready && vt.ready.catch) {{
+            vt.ready.catch(function () {{
+              if (mySeq === transitionSeq && activeVt === vt) {{
+                cancelActiveWave();
+                reconcileLogicalDom();
+              }}
+            }});
+          }}
+          if (vt.finished) {{
+            vt.finished.catch(function () {{}}).then(function () {{
+              cleanupCompletedVt(mySeq, vt);
+            }});
+          }}
+          return;
+        }} catch (e) {{
+          cancelActiveWave();
+          reconcileLogicalDom();
+        }}
+      }}
+
+      if (vtCanvas && vtCanvas.getContext) {{
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        vtCanvas.width = Math.max(1, Math.round(vw * dpr));
+        vtCanvas.height = Math.max(1, Math.round(vh * dpr));
+        if (!offWaveCanvas) offWaveCanvas = document.createElement('canvas');
+        renderWavePatternTo(offWaveCanvas, dir, cx, cy, vw, vh, dpr, targetDark);
+
+        var ctx = vtCanvas.getContext('2d');
+        if (ctx) {{
+          rootEl.setAttribute('data-vt-wave', 'fallback');
+          var isThemeWave = dir === 'to-dark' || dir === 'to-light';
+          var dur = isThemeWave ? 640 : 860;
+          var swapped = false;
+          var t0 = performance.now();
+          var bandIn = 108;
+          var bandOut = 22;
+          armVtWatchdog(mySeq, dur + 500);
+          var drawStep = function (now) {{
+            if (mySeq !== transitionSeq) return;
+            var rawT = Math.min(1, Math.max(0, (now - t0) / dur));
+            var eased = isThemeWave
+              ? (1 - Math.pow(1 - rawT, 3))
+              : (rawT < 0.5 ? 4 * rawT * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 3) / 2);
+            if (!swapped && rawT >= 0.36) {{
+              swapped = true;
+              flashThemeTransition();
+              applyDomFn(false);
+            }}
+            var r = eased * 1.18 * maxR;
+            var rOuter = Math.max(2, r + bandOut);
+            var rInner = Math.max(0, r - bandIn);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.clearRect(0, 0, vw, vh);
+            ctx.globalAlpha = rawT > 0.84 ? Math.max(0, 1 - (rawT - 0.84) / 0.16) : 1;
+            ctx.drawImage(offWaveCanvas, 0, 0, vw, vh);
+            ctx.globalCompositeOperation = 'destination-in';
+            var maskGrad = ctx.createRadialGradient(cx, cy, rInner, cx, cy, rOuter);
+            if (isThemeWave) {{
+              maskGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+              maskGrad.addColorStop(0.24, 'rgba(0, 0, 0, 0.45)');
+              maskGrad.addColorStop(0.44, 'rgba(0, 0, 0, 0)');
+              maskGrad.addColorStop(0.72, 'rgba(0, 0, 0, 1)');
+              maskGrad.addColorStop(0.88, 'rgba(0, 0, 0, 1)');
+              maskGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            }} else {{
+              maskGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+              maskGrad.addColorStop(0.55, 'rgba(0, 0, 0, 1)');
+              maskGrad.addColorStop(0.84, 'rgba(0, 0, 0, 1)');
+              maskGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            }}
+            ctx.fillStyle = maskGrad;
+            ctx.fillRect(0, 0, vw, vh);
+            ctx.globalAlpha = 1;
+
+            if (rawT < 1) {{
+              fallbackRaf = window.requestAnimationFrame(drawStep);
+            }} else {{
+              cleanupCompletedVt(mySeq, null);
+            }}
+          }};
+          fallbackRaf = window.requestAnimationFrame(drawStep);
+          return;
+        }}
+      }}
+
+      flashThemeTransition();
+      applyDomFn(false);
+      reconcileLogicalDom();
     }}
 
-    flashThemeTransition();
-    applyDomFn(false);
+    if (hadActive) {{
+      deferredVtTimer = window.setTimeout(function () {{
+        deferredVtTimer = null;
+        deferredVtRaf = window.requestAnimationFrame(function () {{
+          deferredVtRaf = null;
+          launch();
+        }});
+      }}, 60);
+    }} else {{
+      launch();
+    }}
   }}
 
   function setPageStyle(nextStyle, originEl) {{
     var normalized = nextStyle === 'pixel' ? 'pixel' : 'mira';
-    if (normalized === getStyle()) return;
+    if (normalized === logicalStyle) return;
+    logicalStyle = normalized;
     var dir = normalized === 'pixel' ? 'to-pixel' : 'to-mira';
-    triggerPulseClass(styleToggleBtn, 'is-flipping', 280);
-    runDimensionTransition(dir, originEl || styleToggleBtn, isDark(), function () {{
-      document.documentElement.setAttribute('data-style', normalized);
-      try {{ localStorage.setItem(styleKey, normalized); }} catch (e) {{}}
-      updateStyleControl();
-      syncPixelImages();
-      syncVisualThemes();
-      if (typeof updateScrollState === 'function' && topbar && progressBar) {{
-        updateScrollState();
+    runDimensionTransition(
+      dir,
+      originEl || styleToggleBtn,
+      logicalDark,
+      function () {{ return getStyle() !== logicalStyle; }},
+      function () {{
+        applyStyleDomSync(logicalStyle);
+        applyThemeDomSync(logicalDark, false);
       }}
-    }});
+    );
   }}
   updateStyleControl();
   if (styleToggleBtn) {{
     styleToggleBtn.addEventListener('click', function () {{
       triggerHaptic(10, styleToggleBtn);
-      setPageStyle(getStyle() === 'pixel' ? 'mira' : 'pixel', styleToggleBtn);
+      setPageStyle(logicalStyle === 'pixel' ? 'mira' : 'pixel', styleToggleBtn);
     }});
   }}
   syncPixelImages();
@@ -4588,23 +4846,49 @@ html[data-style="pixel"] .lightbox.open img {{
   }}
   function setDarkTheme(dark, originEl) {{
     var nextDark = !!dark;
-    if (nextDark === isDark()) return;
-    runDimensionTransition(nextDark ? 'to-dark' : 'to-light', originEl || themeToggleBtn, nextDark, function (usedVt) {{
-      document.documentElement.classList.toggle('dark', nextDark);
-      document.documentElement.style.colorScheme = nextDark ? 'dark' : 'light';
-      try {{ localStorage.setItem('orca-share-theme', nextDark ? 'dark' : 'light'); }} catch (e) {{}}
-      updateThemeControl();
-      if (!usedVt) triggerCoinFlip(nextDark);
-      syncVisualThemes();
-    }});
+    if (nextDark === logicalDark) return;
+    logicalDark = nextDark;
+    runDimensionTransition(
+      nextDark ? 'to-dark' : 'to-light',
+      originEl || themeToggleBtn,
+      nextDark,
+      function () {{ return isDark() !== logicalDark; }},
+      function (usedVt) {{
+        applyThemeDomSync(logicalDark, !usedVt);
+        applyStyleDomSync(logicalStyle);
+      }}
+    );
   }}
   updateThemeControl();
   if (themeToggleBtn) {{
     themeToggleBtn.addEventListener('click', function () {{
       triggerHaptic(10, themeToggleBtn);
-      setDarkTheme(!isDark(), themeToggleBtn);
+      setDarkTheme(!logicalDark, themeToggleBtn);
     }});
   }}
+  document.addEventListener('click', function (e) {{
+    if (!(activeVt || deferredVtTimer || deferredVtRaf || document.documentElement.hasAttribute('data-vt-dir') || document.documentElement.hasAttribute('data-vt-wave'))) return;
+    if (e.target !== document.documentElement && e.target !== document.body) return;
+    var x = e.clientX;
+    var y = e.clientY;
+    if (typeof x !== 'number' || typeof y !== 'number') return;
+    var hitRect = function (btn) {{
+      if (!btn || !btn.getBoundingClientRect) return false;
+      var r = btn.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2;
+    }};
+    if (hitRect(styleToggleBtn)) {{
+      e.preventDefault();
+      e.stopPropagation();
+      triggerHaptic(10, styleToggleBtn);
+      setPageStyle(logicalStyle === 'pixel' ? 'mira' : 'pixel', styleToggleBtn);
+    }} else if (hitRect(themeToggleBtn)) {{
+      e.preventDefault();
+      e.stopPropagation();
+      triggerHaptic(10, themeToggleBtn);
+      setDarkTheme(!logicalDark, themeToggleBtn);
+    }}
+  }}, true);
 
   // Topbar scroll state + progress bar + ChatGPT-style minimap TOC
   var topbar = document.getElementById('topbar');
