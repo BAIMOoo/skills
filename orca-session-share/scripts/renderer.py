@@ -14,8 +14,8 @@ from models import AssetRef, ChatItem, SessionDocument, VisualRef
 from pixel_fonts import build_font_face_css
 from sanitizer import compact_tool_input
 
-DEFAULT_STYLE = "pixel"
-VALID_STYLES = ("pixel", "mira")
+DEFAULT_STYLE = "mira"
+VALID_STYLES = ("mira", "pixel")
 
 _VISUAL_TOKEN_RE = re.compile(r"^\[\[orca-visual:(vis-\d+)\]\]$")
 _FENCE_OPEN_RE = re.compile(r"^\s*(`{3,}|~{3,})([^\r\n]*)$")
@@ -117,8 +117,8 @@ html, body {
     if (hash.indexOf('theme=dark') !== -1) applyTheme(true);
     else if (hash.indexOf('theme=light') !== -1) applyTheme(false);
     else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) applyTheme(true);
-    if (hash.indexOf('style=mira') !== -1) applyStyle('mira');
-    else applyStyle('pixel');
+    if (hash.indexOf('style=pixel') !== -1) applyStyle('pixel');
+    else applyStyle('mira');
   } catch (e) {}
   var vid = (new URLSearchParams(location.search)).get('vid') || '';
   function postHeight() {
@@ -1023,13 +1023,20 @@ def render_bundle(
         tail_parts.append(updated_str)
     doc_meta_tail = " · ".join(tail_parts)
 
+    font_seed_parts = [doc.title, doc_meta_tail, mode_label]
+    for it in doc.items:
+        if it.text:
+            font_seed_parts.append(it.text)
+    font_seed_parts.extend(rec["title"] for rec in toc_records)
+    font_seed_text = "\n".join(font_seed_parts)
+
     page_html = _HTML_TEMPLATE.format(
         title=_esc(doc.title),
         provider=_esc(provider_label),
         mode_badge=_esc(mode_label),
         doc_meta_tail=_esc(doc_meta_tail),
         default_style=_esc(style),
-        pixel_font_css=build_font_face_css(),
+        pixel_font_css=build_font_face_css(used_text=font_seed_text, assets_dir=dest / "assets"),
         turn_count=user_turn_idx,
         updated_at=_esc(updated_str),
         toc_items=toc_html,
@@ -1058,7 +1065,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
     document.documentElement.classList.toggle('dark', dark);
     document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
 
-    var defStyle = document.documentElement.getAttribute('data-default-style') || 'pixel';
+    var defStyle = document.documentElement.getAttribute('data-default-style') || 'mira';
     var qStyle = (new URLSearchParams(location.search)).get('style');
     var styleKey = 'orca-share-style:' + defStyle + ':' + (location.pathname || '/');
     var sStyle = localStorage.getItem(styleKey);
@@ -2719,6 +2726,7 @@ html[data-style="pixel"] {{
   --surface-subtle: #f1ede3;
   --code-head: #ece7db;
   --px-dot: rgba(44, 49, 58, 0.095);
+  --px-grid: rgba(44, 49, 58, 0.048);
   --px-border: #2c313a;
   --px-border-strong: #181b20;
   --px-border-soft: #c2bcb0;
@@ -2732,11 +2740,16 @@ html[data-style="pixel"] {{
   --px-user-drop: rgba(42, 88, 192, 0.20);
   --px-rail-cell: rgba(44, 49, 58, 0.14);
   --px-led-head: #ec6a52;
-  --px-font-display: "OrcaPixelDisplay", var(--font-sans);
-  --px-font-ui: "OrcaPixelUI", var(--font-mono);
+  --px-strong-fg: #102a6b;
+  --px-font-display: "OrcaPixelDisplay", "OrcaPixelCJK", var(--font-sans);
+  --px-font-ui: "OrcaPixelUI", "OrcaPixelCJK", var(--font-mono);
+  --px-font-cjk: "OrcaPixelCJK", "OrcaPixelDisplay", var(--font-sans);
+  --px-font-cjk-mono: "OrcaPixelCJKMono", "OrcaPixelUI", var(--font-mono);
   --shadow-card: inset 2px 2px 0 0 var(--px-bevel-hi), 0 3px 0 0 var(--px-drop);
   --shadow-popover: 4px 4px 0 0 var(--px-drop);
   --shadow-mira-offset: 4px 4px 0 0 var(--px-user-drop);
+  scrollbar-width: auto;
+  scrollbar-color: var(--px-border) var(--surface-subtle);
 }}
 html.dark[data-style="pixel"] {{
   --bg: #13161c;
@@ -2745,6 +2758,7 @@ html.dark[data-style="pixel"] {{
   --surface-subtle: #181c24;
   --code-head: #202530;
   --px-dot: rgba(205, 218, 240, 0.07);
+  --px-grid: rgba(205, 218, 240, 0.045);
   --px-border: #4a556a;
   --px-border-strong: #6e7e99;
   --px-border-soft: #2e3545;
@@ -2758,28 +2772,148 @@ html.dark[data-style="pixel"] {{
   --px-user-drop: rgba(4, 7, 14, 0.68);
   --px-rail-cell: rgba(205, 218, 240, 0.14);
   --px-led-head: #f07b64;
+  --px-strong-fg: #9ec0ff;
   --shadow-card: inset 2px 2px 0 0 var(--px-bevel-hi), 0 3px 0 0 var(--px-drop);
   --shadow-popover: 4px 4px 0 0 var(--px-drop);
   --shadow-mira-offset: 4px 4px 0 0 var(--px-user-drop);
 }}
+html[data-style="pixel"]::-webkit-scrollbar {{
+  width: 14px;
+  height: 14px;
+}}
+html[data-style="pixel"]::-webkit-scrollbar-track {{
+  background: var(--surface-subtle);
+  border-left: 2px solid var(--px-border-soft);
+}}
+html[data-style="pixel"]::-webkit-scrollbar-thumb {{
+  background: var(--card);
+  border: 2px solid var(--px-border);
+  box-shadow: inset 2px 2px 0 0 var(--px-bevel-hi), inset -2px -2px 0 0 var(--px-bevel-lo);
+}}
+html[data-style="pixel"]::-webkit-scrollbar-thumb:hover {{
+  background: var(--surface);
+  border-color: var(--accent);
+}}
+html[data-style="pixel"] ::selection {{
+  background: var(--accent);
+  color: var(--accent-fg);
+}}
 html[data-style="pixel"] body {{
-  background-image: conic-gradient(at 2px 2px, transparent 270deg, var(--px-dot) 0);
-  background-size: 20px 20px;
+  background-image:
+    linear-gradient(90deg, var(--px-grid) 1px, transparent 1px),
+    linear-gradient(var(--px-grid) 1px, transparent 1px),
+    conic-gradient(at 2px 2px, transparent 270deg, var(--px-dot) 0);
+  background-size: 16px 16px, 16px 16px, 32px 32px;
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath d='M1 1h2v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h-4v3h-2v-3H3v2H1z' fill='%2316181a'/%3E%3Cpath d='M2 2h1v1h1v1h1v1h1v1h1v1h1v1H6v3H5V9H2z' fill='%23ffffff'/%3E%3C/svg%3E") 1 1, auto;
+}}
+html[data-style="pixel"] a,
+html[data-style="pixel"] button,
+html[data-style="pixel"] [role="button"],
+html[data-style="pixel"] .img-tile,
+html[data-style="pixel"] .inline-img,
+html[data-style="pixel"] .minimap-tick,
+html[data-style="pixel"] .visual-card,
+html[data-style="pixel"] .activity-item summary {{
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath d='M5 1h2v5h5v1h2v5h-1v2H6v-1H4v-2H2V8h3z' fill='%2316181a'/%3E%3Cpath d='M6 2h1v5h5v1h1v4h-1v1H6v-2H4v-2h2z' fill='%23ffffff'/%3E%3C/svg%3E") 5 1, pointer;
 }}
 html[data-style="pixel"] .ghost-btn,
-html[data-style="pixel"] .share-toast {{
-  font-family: var(--font-mono);
+html[data-style="pixel"] .share-toast,
+html[data-style="pixel"] .copy-btn {{
+  font-family: var(--px-font-cjk);
+  font-synthesis: none;
 }}
 html[data-style="pixel"] .topbar-doc-title,
 html[data-style="pixel"] .minimap-pop-title,
 html[data-style="pixel"] .visual-title {{
   font-family: var(--px-font-display);
+  font-weight: 400;
+  font-synthesis: none;
 }}
 html[data-style="pixel"] .md-prose h1,
 html[data-style="pixel"] .md-prose h2,
-html[data-style="pixel"] .md-prose h3 {{
+html[data-style="pixel"] .md-prose h3,
+html[data-style="pixel"] .q-title {{
   font-family: var(--px-font-display);
-  letter-spacing: 0;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  font-synthesis: none;
+}}
+html[data-style="pixel"] .md-prose h2 {{
+  border-bottom: 2px solid var(--px-border-soft);
+}}
+html[data-style="pixel"] .msg-user-card .md-prose,
+html[data-style="pixel"] .msg-user-card .md-prose p,
+html[data-style="pixel"] .msg-user-card .md-prose li,
+html[data-style="pixel"] .toc-text,
+html[data-style="pixel"] .toc-head,
+html[data-style="pixel"] .q-badge,
+html[data-style="pixel"] .act-tag {{
+  font-family: var(--px-font-cjk);
+  font-weight: 400;
+  font-synthesis: none;
+}}
+html[data-style="pixel"] .msg-user-card .md-prose strong {{
+  font-weight: 400;
+  color: var(--px-strong-fg);
+  text-shadow: 0.65px 0 0 currentColor;
+}}
+html[data-style="pixel"] .md-prose ul {{
+  list-style: none;
+  padding-left: 22px;
+}}
+html[data-style="pixel"] .md-prose ul > li {{
+  position: relative;
+}}
+html[data-style="pixel"] .md-prose ul > li:not(.task-item)::before {{
+  content: "";
+  position: absolute;
+  left: -15px;
+  top: 0.68em;
+  width: 5px;
+  height: 5px;
+  background: var(--accent);
+}}
+html[data-style="pixel"] .md-prose ul ul > li:not(.task-item)::before {{
+  width: 4px;
+  height: 4px;
+  top: 0.72em;
+  background: var(--coral);
+}}
+html[data-style="pixel"] .md-prose ol > li::marker {{
+  font-family: var(--px-font-ui);
+  font-size: 0.85em;
+  color: var(--accent);
+}}
+html[data-style="pixel"] .md-prose a {{
+  text-decoration: none;
+  border-bottom: 2px dotted var(--accent);
+  padding: 0 1px;
+}}
+html[data-style="pixel"] .md-prose a:hover {{
+  opacity: 1;
+  background: var(--accent-soft);
+  border-bottom-style: solid;
+}}
+html[data-style="pixel"] .md-prose blockquote {{
+  padding: 8px 14px;
+  border: 2px solid var(--px-border-soft);
+  border-left: 4px solid var(--accent);
+  background: var(--surface-subtle);
+  color: var(--fg);
+}}
+html[data-style="pixel"] .table-wrap thead th {{
+  background-color: var(--surface-subtle);
+  background-image: conic-gradient(at 2px 2px, transparent 270deg, var(--px-dot) 0);
+  background-size: 6px 6px;
+  border-bottom: 2px solid var(--px-border-soft);
+}}
+html[data-style="pixel"] .table-wrap th,
+html[data-style="pixel"] .table-wrap td {{
+  border-right: 1px solid var(--px-border-soft);
+}}
+html[data-style="pixel"] .table-wrap th:last-child,
+html[data-style="pixel"] .table-wrap td:last-child {{
+  border-right: 0;
 }}
 html[data-style="pixel"] .doc-meta,
 html[data-style="pixel"] .msg-user-time,
@@ -2796,6 +2930,53 @@ html[data-style="pixel"] .lightbox-counter,
 html[data-style="pixel"] .act-exit {{
   font-family: var(--px-font-ui);
   font-synthesis: none;
+}}
+/* Full Chinese + Latin + Monospace pixel typography across prose and code */
+html[data-style="pixel"] body,
+html[data-style="pixel"] .md-prose,
+html[data-style="pixel"] .md-prose p,
+html[data-style="pixel"] .md-prose li,
+html[data-style="pixel"] .md-prose blockquote,
+html[data-style="pixel"] .table-wrap td,
+html[data-style="pixel"] .table-wrap th,
+html[data-style="pixel"] .toc-excerpt,
+html[data-style="pixel"] .minimap-pop-excerpt,
+html[data-style="pixel"] .act-summary {{
+  font-family: var(--px-font-cjk);
+  font-synthesis: none;
+}}
+html[data-style="pixel"] .md-prose p,
+html[data-style="pixel"] .md-prose ul,
+html[data-style="pixel"] .md-prose ol,
+html[data-style="pixel"] .md-prose blockquote {{
+  font-size: 1rem;
+  line-height: 1.84;
+  letter-spacing: 0.025em;
+}}
+html[data-style="pixel"] .md-prose strong,
+html[data-style="pixel"] .table-wrap th {{
+  font-weight: 400;
+  color: var(--px-strong-fg);
+  text-shadow: 0.65px 0 0 currentColor;
+}}
+html[data-style="pixel"] .md-prose code,
+html[data-style="pixel"] .code-block pre,
+html[data-style="pixel"] .code-block pre code,
+html[data-style="pixel"] .act-pre {{
+  font-family: var(--px-font-cjk-mono);
+  font-size: 0.875rem;
+  line-height: 1.68;
+  font-synthesis: none;
+}}
+html[data-style="pixel"] .md-prose code {{
+  padding: 2px 6px;
+}}
+html[data-style="pixel"] .md-prose h1,
+html[data-style="pixel"] .md-prose h2,
+html[data-style="pixel"] .md-prose h3,
+html[data-style="pixel"] .doc-header h1 {{
+  font-family: var(--px-font-cjk);
+  text-shadow: 0.75px 0 0 currentColor;
 }}
 html[data-style="pixel"] .brand-wordmark {{
   font-family: var(--px-font-ui);
@@ -3088,7 +3269,9 @@ html[data-style="pixel"] .code-lang::before {{
   display: inline-block;
   width: 6px;
   height: 6px;
-  background: var(--accent);
+  background: #ec6a52;
+  box-shadow: 10px 0 0 #e5a93c, 20px 0 0 #3ca66e;
+  margin-right: 22px;
   flex-shrink: 0;
 }}
 html[data-style="pixel"] .md-prose code {{
@@ -3104,23 +3287,74 @@ html[data-style="pixel"] .copy-btn {{
 }}
 html[data-style="pixel"] .img-tile,
 html[data-style="pixel"] .inline-img {{
-  border: 2px solid var(--px-border-soft);
-  box-shadow: 0 3px 0 0 var(--px-drop);
+  padding: 3px;
+  background: var(--card);
+  border: 2px solid var(--px-border);
+  box-shadow: inset 2px 2px 0 0 var(--px-bevel-hi), 4px 4px 0 0 var(--px-drop);
 }}
 html[data-style="pixel"] .img-tile:hover {{
-  transform: translateY(-2px);
-  border-color: var(--px-border);
-  box-shadow: 0 5px 0 0 var(--px-drop);
+  transform: translate(-1px, -1px);
+  border-color: var(--px-border-strong);
+  box-shadow: 5px 5px 0 0 var(--px-drop);
 }}
 html[data-style="pixel"] .msg-user-card .img-tile,
 html[data-style="pixel"] .msg-user-card .inline-img {{
-  border: 2px solid var(--px-user-lo);
-  box-shadow: none;
+  padding: 3px;
+  background: var(--card);
+  border: 2px solid var(--px-user-border);
+  box-shadow: 3px 3px 0 0 var(--px-user-drop);
 }}
 html[data-style="pixel"] .msg-user-card .img-tile:hover {{
-  transform: translateY(-2px);
+  transform: translate(-1px, -1px);
   border-color: var(--px-user-border);
-  box-shadow: 0 3px 0 0 var(--px-user-drop);
+  box-shadow: 4px 4px 0 0 var(--px-user-drop);
+}}
+.px-img-host {{
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 12px 0;
+}}
+.px-img-host .inline-img {{
+  margin: 0;
+}}
+.px-img-canvas {{
+  display: none;
+  position: absolute;
+  inset: 3px;
+  width: calc(100% - 6px);
+  height: calc(100% - 6px);
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  pointer-events: none;
+  z-index: 1;
+}}
+.img-zoom-hint {{
+  z-index: 2;
+}}
+.px-img-hd-tag {{
+  display: none;
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
+  padding: 2px 6px;
+  font-family: var(--px-font-cjk);
+  font-size: 11px;
+  line-height: 1.25;
+  color: #ffffff;
+  background: rgba(20, 24, 32, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  box-shadow: 2px 2px 0 0 rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}}
+html[data-style="pixel"] .px-img-canvas {{
+  display: block;
+}}
+html[data-style="pixel"] .px-img-hd-tag {{
+  display: inline-flex;
+  align-items: center;
 }}
 html[data-style="pixel"] .visual-card {{
   border-radius: 0;
@@ -3299,7 +3533,7 @@ html[data-style="pixel"] .lightbox.open img {{
       <span class="topbar-doc-title" title="{title}">{title}</span>
     </div>
     <div class="top-actions">
-      <button type="button" class="ghost-btn icon-btn style-btn" id="style-toggle" aria-label="切换为现代 Mira 风格" aria-pressed="true" title="切换为现代 Mira 风格">
+      <button type="button" class="ghost-btn icon-btn style-btn" id="style-toggle" aria-label="切换为像素风格" aria-pressed="false" title="切换为像素风格">
         <svg class="icon-modern" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="3" y="3" width="7" height="7" rx="1"></rect>
           <rect x="14" y="3" width="7" height="7" rx="1"></rect>
@@ -3593,7 +3827,106 @@ html[data-style="pixel"] .lightbox.open img {{
   }}
 
   function isDark() {{ return document.documentElement.classList.contains('dark'); }}
-  function getStyle() {{ return document.documentElement.getAttribute('data-style') === 'mira' ? 'mira' : 'pixel'; }}
+  function getStyle() {{ return document.documentElement.getAttribute('data-style') === 'pixel' ? 'pixel' : 'mira'; }}
+
+  var pxOffCanvas = null;
+  function pixelateTarget(hostEl, imgEl) {{
+    if (!hostEl || !imgEl || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
+    if (hostEl._pxDoneSrc === imgEl.currentSrc && hostEl.querySelector('.px-img-canvas')) return;
+    var nw = imgEl.naturalWidth;
+    var nh = imgEl.naturalHeight;
+    var targetLong = 96;
+    var pw, ph;
+    if (nw >= nh) {{
+      pw = targetLong;
+      ph = Math.max(20, Math.round(targetLong * (nh / nw)));
+    }} else {{
+      ph = targetLong;
+      pw = Math.max(20, Math.round(targetLong * (nw / nh)));
+    }}
+
+    var cv = hostEl.querySelector('.px-img-canvas');
+    if (!cv) {{
+      cv = document.createElement('canvas');
+      cv.className = 'px-img-canvas';
+      cv.setAttribute('aria-hidden', 'true');
+      hostEl.appendChild(cv);
+    }}
+    if (!hostEl.querySelector('.px-img-hd-tag')) {{
+      var tag = document.createElement('span');
+      tag.className = 'px-img-hd-tag';
+      tag.setAttribute('aria-hidden', 'true');
+      tag.textContent = '原图';
+      hostEl.appendChild(tag);
+    }}
+    cv.width = pw;
+    cv.height = ph;
+    var ctx = cv.getContext('2d');
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, pw, ph);
+    ctx.drawImage(imgEl, 0, 0, pw, ph);
+
+    try {{
+      var imgData = ctx.getImageData(0, 0, pw, ph);
+      var d = imgData.data;
+      var bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+      var step = 40;
+      for (var y = 0; y < ph; y++) {{
+        for (var x = 0; x < pw; x++) {{
+          var idx = (y * pw + x) * 4;
+          if (d[idx + 3] < 10) continue;
+          var threshold = (bayer[((y & 3) << 2) | (x & 3)] / 16 - 0.5) * 20;
+          d[idx] = Math.max(0, Math.min(255, Math.round((d[idx] + threshold) / step) * step));
+          d[idx + 1] = Math.max(0, Math.min(255, Math.round((d[idx + 1] + threshold) / step) * step));
+          d[idx + 2] = Math.max(0, Math.min(255, Math.round((d[idx + 2] + threshold) / step) * step));
+        }}
+      }}
+      ctx.putImageData(imgData, 0, 0);
+    }} catch (e) {{}}
+    hostEl._pxDoneSrc = imgEl.currentSrc || imgEl.getAttribute('src') || '1';
+  }}
+
+  function syncPixelImages() {{
+    if (getStyle() !== 'pixel') return;
+    var tiles = document.querySelectorAll('.img-tile');
+    for (var i = 0; i < tiles.length; i++) {{
+      (function (tile) {{
+        var img = tile.querySelector('img.chat-img');
+        if (!img) return;
+        if (img.complete && img.naturalWidth > 0) {{
+          pixelateTarget(tile, img);
+        }} else if (!img._pxHooked) {{
+          img._pxHooked = true;
+          img.addEventListener('load', function () {{
+            if (getStyle() === 'pixel') pixelateTarget(tile, img);
+          }});
+        }}
+      }})(tiles[i]);
+    }}
+    var inlines = document.querySelectorAll('img.inline-img');
+    for (var j = 0; j < inlines.length; j++) {{
+      (function (img) {{
+        var host = img.parentElement && img.parentElement.classList.contains('px-img-host')
+          ? img.parentElement : null;
+        if (!host && img.parentNode) {{
+          host = document.createElement('span');
+          host.className = 'px-img-host';
+          img.parentNode.insertBefore(host, img);
+          host.appendChild(img);
+        }}
+        if (!host) return;
+        if (img.complete && img.naturalWidth > 0) {{
+          pixelateTarget(host, img);
+        }} else if (!img._pxHooked) {{
+          img._pxHooked = true;
+          img.addEventListener('load', function () {{
+            if (getStyle() === 'pixel') pixelateTarget(host, img);
+          }});
+        }}
+      }})(inlines[j]);
+    }}
+  }}
   function syncVisualThemes() {{
     var scheme = isDark() ? 'dark' : 'light';
     var style = getStyle();
@@ -3606,7 +3939,7 @@ html[data-style="pixel"] .lightbox.open img {{
   }}
 
   var styleToggleBtn = document.getElementById('style-toggle');
-  var defStyle = document.documentElement.getAttribute('data-default-style') || 'pixel';
+  var defStyle = document.documentElement.getAttribute('data-default-style') || 'mira';
   var styleKey = 'orca-share-style:' + defStyle + ':' + (location.pathname || '/');
   function updateStyleControl() {{
     if (!styleToggleBtn) return;
@@ -3663,7 +3996,7 @@ html[data-style="pixel"] .lightbox.open img {{
   }}
 
   function buildReactorGrid(cx, cy, vw, vh) {{
-    var tile = vw <= 640 ? 16 : (vw < 900 ? 18 : 20);
+    var tile = vw <= 640 ? 8 : (vw < 900 ? 9 : 10);
     var ox = Math.round(((cx - tile * 0.5) % tile + tile) % tile - tile);
     var oy = Math.round(((cy - tile * 0.5) % tile + tile) % tile - tile);
     var tiles = [];
@@ -3673,18 +4006,22 @@ html[data-style="pixel"] .lightbox.open img {{
         var ty = y + tile * 0.5;
         var dist = Math.hypot(tx - cx, ty - cy);
         var h = ((col * 73856093) ^ (row * 19349663)) >>> 0;
+        var hm = (((col >> 2) * 19349663) ^ ((row >> 2) * 83492791)) >>> 0;
         var hc = (((col >> 1) * 83492791) ^ ((row >> 1) * 2971215073)) >>> 0;
         var jitter = (((h % 1000) / 1000) - 0.5) * 0.10;
         var bucket = (h >>> 10) % 100;
+        var cMix = (h >>> 6) % 100;
         var palIdx;
         if (bucket < 26) {{
           palIdx = 0;
         }} else if (bucket < 42) {{
           palIdx = 1;
+        }} else if (cMix < 35) {{
+          palIdx = 2 + ((hm >>> 8) & 7);
+        }} else if (cMix < 70) {{
+          palIdx = 2 + ((hc >>> 8) & 7);
         }} else {{
-          var cluster = (hc >>> 8) & 7;
-          var fine = (h >>> 18) & 7;
-          palIdx = 2 + (((h >>> 6) % 10 < 6) ? cluster : fine);
+          palIdx = 2 + ((h >>> 18) & 7);
         }}
         var trailWeight = palIdx < 2
           ? (0.42 + (((h >>> 2) % 22) / 100))
@@ -3702,7 +4039,7 @@ html[data-style="pixel"] .lightbox.open img {{
       }}
     }}
     tiles.sort(function (a, b) {{ return a.dist - b.dist; }});
-    var flipHalf = tile * 4.8;
+    var flipHalf = tile * 8.5;
     var negOffset = flipHalf * 1.5;
     var maxR = Math.ceil(Math.hypot(Math.max(cx, vw - cx), Math.max(cy, vh - cy))) + tile;
     var endR = maxR + 1.4 * flipHalf;
@@ -3746,35 +4083,32 @@ html[data-style="pixel"] .lightbox.open img {{
     var specEdge = targetDark ? '#eef4ff' : '#ffffff';
     var pals = targetDark
       ? [
-          {{ top: '#28303e', hi: '#414e64', side: '#181d26', back: '#232a36', pin: '#11151d' }},
-          {{ top: '#202632', hi: '#374154', side: '#13171f', back: '#1c222d', pin: '#0e1118' }},
-          {{ top: '#5c8ef2', hi: '#8ab0fa', side: '#2f539e', back: '#4e7de0', pin: '#1b3161' }},
-          {{ top: '#f28670', hi: '#faa998', side: '#a64836', back: '#e0725c', pin: '#66281c' }},
-          {{ top: '#56c48e', hi: '#82dbb0', side: '#2b7a53', back: '#48b07d', pin: '#174730' }},
-          {{ top: '#9d84f5', hi: '#bca9fa', side: '#5a44ab', back: '#8a70e3', pin: '#36276e' }},
-          {{ top: '#f2b254', hi: '#faca84', side: '#a86f1c', back: '#e09e3e', pin: '#63400d' }},
-          {{ top: '#6bb8ff', hi: '#9cd0ff', side: '#3370ad', back: '#57a4eb', pin: '#1d446e' }},
-          {{ top: '#eb8bb4', hi: '#f7b2d0', side: '#9e456b', back: '#d9759f', pin: '#5e233c' }},
-          {{ top: '#e6e2d8', hi: '#faf7f0', side: '#9c968a', back: '#d4cfc3', pin: '#545047' }}
+          {{ top: '#28303e', hi: '#414e64', side: '#181d26', back: '#232a36' }},
+          {{ top: '#202632', hi: '#374154', side: '#13171f', back: '#1c222d' }},
+          {{ top: '#5c8ef2', hi: '#8ab0fa', side: '#2f539e', back: '#4e7de0' }},
+          {{ top: '#f28670', hi: '#faa998', side: '#a64836', back: '#e0725c' }},
+          {{ top: '#56c48e', hi: '#82dbb0', side: '#2b7a53', back: '#48b07d' }},
+          {{ top: '#9d84f5', hi: '#bca9fa', side: '#5a44ab', back: '#8a70e3' }},
+          {{ top: '#f2b254', hi: '#faca84', side: '#a86f1c', back: '#e09e3e' }},
+          {{ top: '#6bb8ff', hi: '#9cd0ff', side: '#3370ad', back: '#57a4eb' }},
+          {{ top: '#eb8bb4', hi: '#f7b2d0', side: '#9e456b', back: '#d9759f' }},
+          {{ top: '#e6e2d8', hi: '#faf7f0', side: '#9c968a', back: '#d4cfc3' }}
         ]
       : [
-          {{ top: '#f3efe6', hi: '#ffffff', side: '#bfb8aa', back: '#ebe6dc', pin: '#857f73' }},
-          {{ top: '#e5e0d4', hi: '#faf8f2', side: '#b0a99b', back: '#dcd6c8', pin: '#757065' }},
-          {{ top: '#3662d4', hi: '#6a8ff0', side: '#1f3d8a', back: '#2d55bd', pin: '#14275c' }},
-          {{ top: '#ed7864', hi: '#f7a294', side: '#a34030', back: '#dc6551', pin: '#662419' }},
-          {{ top: '#4eb882', hi: '#7fd4a9', side: '#28754e', back: '#40a672', pin: '#17472f' }},
-          {{ top: '#876ce8', hi: '#ae99f5', side: '#4f38a3', back: '#765ad6', pin: '#302069' }},
-          {{ top: '#f0a442', hi: '#f7c27c', side: '#a66514', back: '#de9231', pin: '#633a08' }},
-          {{ top: '#5ba8f5', hi: '#8fc5fa', side: '#2a68a6', back: '#4896e3', pin: '#183f69' }},
-          {{ top: '#e87aa8', hi: '#f5a6c7', side: '#993961', back: '#d66795', pin: '#5c1e38' }},
-          {{ top: '#22262e', hi: '#464e5c', side: '#0f1217', back: '#1b1e26', pin: '#525b6b' }}
+          {{ top: '#f3efe6', hi: '#ffffff', side: '#bfb8aa', back: '#ebe6dc' }},
+          {{ top: '#e5e0d4', hi: '#faf8f2', side: '#b0a99b', back: '#dcd6c8' }},
+          {{ top: '#3662d4', hi: '#6a8ff0', side: '#1f3d8a', back: '#2d55bd' }},
+          {{ top: '#ed7864', hi: '#f7a294', side: '#a34030', back: '#dc6551' }},
+          {{ top: '#4eb882', hi: '#7fd4a9', side: '#28754e', back: '#40a672' }},
+          {{ top: '#876ce8', hi: '#ae99f5', side: '#4f38a3', back: '#765ad6' }},
+          {{ top: '#f0a442', hi: '#f7c27c', side: '#a66514', back: '#de9231' }},
+          {{ top: '#5ba8f5', hi: '#8fc5fa', side: '#2a68a6', back: '#4896e3' }},
+          {{ top: '#e87aa8', hi: '#f5a6c7', side: '#993961', back: '#d66795' }},
+          {{ top: '#22262e', hi: '#464e5c', side: '#0f1217', back: '#1b1e26' }}
         ];
 
     var gap = 1;
     var inner = tile - gap * 2;
-    var pinSize = tile <= 16 ? 2 : 3;
-    var pinOff = Math.floor((inner - pinSize) * 0.5);
-    var halfInner = inner * 0.5;
     var safeR = Math.max(1, Rwave);
 
     for (var i = 0; i < tiles.length; i++) {{
@@ -3791,7 +4125,7 @@ html[data-style="pixel"] .lightbox.open img {{
         var norm = t.dist / safeR;
         if (norm > 1) norm = 1;
         var radAlpha = Math.pow(norm, 1.28) * 0.78 * t.trailWeight * envFade;
-        if (radAlpha < 0.025) continue;
+        if (radAlpha < 0.03) continue;
         ctx.globalAlpha = radAlpha;
         ctx.fillStyle = pal.back;
         ctx.fillRect(tx + gap, ty + gap, inner, inner);
@@ -3800,10 +4134,10 @@ html[data-style="pixel"] .lightbox.open img {{
 
       if (u < 0.0) {{
         var etch = Math.min(1, Math.max(0, (u + 0.18) / 0.18));
-        ctx.globalAlpha = etch * 0.40 * envFade;
-        ctx.strokeStyle = grout;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(tx + 0.5, ty + 0.5, tile - 1, tile - 1);
+        ctx.globalAlpha = etch * 0.34 * envFade;
+        ctx.fillStyle = grout;
+        ctx.fillRect(tx, ty, tile, 1);
+        ctx.fillRect(tx, ty, 1, tile);
         continue;
       }}
 
@@ -3814,21 +4148,17 @@ html[data-style="pixel"] .lightbox.open img {{
           ctx.globalAlpha = pitAlpha;
           ctx.fillStyle = recess;
           ctx.fillRect(tx, ty, tile, tile);
-          ctx.strokeStyle = recessGrid;
-          ctx.lineWidth = 1;
-          ctx.strokeRect(tx + 0.5, ty + 0.5, tile - 1, tile - 1);
+          ctx.fillStyle = recessGrid;
+          ctx.fillRect(tx, ty, tile, 1);
+          ctx.fillRect(tx, ty, 1, tile);
         }}
         var easeOut = 1 - Math.pow(1 - p, 2.4);
-        var lift = easeOut * 4.5 * t.liftMul;
+        var lift = easeOut * 3.0 * t.liftMul;
         var capAlpha = Math.min(1, u / 0.16);
         var cxPos = Math.round(tx + gap - lift * 0.30);
         var cyPos = Math.round(ty + gap - lift);
         var sideW = Math.max(1, Math.round(lift * 0.65));
         var sideH = Math.max(1, Math.round(lift));
-
-        ctx.globalAlpha = capAlpha * 0.22;
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(tx + gap + 1, ty + gap + 1, inner, inner);
 
         ctx.globalAlpha = capAlpha;
         ctx.fillStyle = pal.side;
@@ -3840,11 +4170,6 @@ html[data-style="pixel"] .lightbox.open img {{
         ctx.fillStyle = pal.hi;
         ctx.fillRect(cxPos, cyPos, inner, 1);
         ctx.fillRect(cxPos, cyPos, 1, inner);
-        ctx.fillStyle = pal.side;
-        ctx.fillRect(cxPos, cyPos + inner - 1, inner, 1);
-        ctx.fillRect(cxPos + inner - 1, cyPos, 1, inner);
-        ctx.fillStyle = pal.pin;
-        ctx.fillRect(cxPos + pinOff, cyPos + pinOff, pinSize, pinSize);
         continue;
       }}
 
@@ -3852,38 +4177,42 @@ html[data-style="pixel"] .lightbox.open img {{
         ctx.globalAlpha = 1;
         ctx.fillStyle = recess;
         ctx.fillRect(tx, ty, tile, tile);
-        ctx.strokeStyle = recessGrid;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(tx + 0.5, ty + 0.5, tile - 1, tile - 1);
+        ctx.fillStyle = recessGrid;
+        ctx.fillRect(tx, ty, tile, 1);
+        ctx.fillRect(tx, ty, 1, tile);
 
         var f = (u - 0.28) / 0.44;
         var angle = f * Math.PI;
         var cs = Math.cos(angle);
-        var sc = Math.max(0.12, Math.abs(cs));
-        var peakLift = Math.sin(angle) * 3.5 * t.liftMul;
-
-        ctx.save();
-        ctx.translate(tx + tile * 0.5, ty + tile * 0.5 - peakLift);
-        if (t.axis === 0) ctx.scale(1, sc);
-        else ctx.scale(sc, 1);
-
-        var isBack = f >= 0.5;
-        ctx.fillStyle = isBack ? pal.back : pal.top;
-        ctx.fillRect(-halfInner, -halfInner, inner, inner);
-        if (Math.abs(cs) < 0.26) {{
-          ctx.fillStyle = specEdge;
-          ctx.fillRect(-halfInner, -halfInner, inner, inner);
+        var sc = Math.max(0.14, Math.abs(cs));
+        var peakLift = Math.sin(angle) * 2.4 * t.liftMul;
+        var cyMid = ty + tile * 0.5 - peakLift;
+        var cxMid = tx + tile * 0.5;
+        var fw, fh, fx, fy;
+        if (t.axis === 0) {{
+          fw = inner;
+          fh = Math.max(1, Math.round(inner * sc));
+          fx = tx + gap;
+          fy = Math.round(cyMid - fh * 0.5);
         }} else {{
-          ctx.fillStyle = pal.hi;
-          ctx.fillRect(-halfInner, -halfInner, inner, 1);
-          ctx.fillRect(-halfInner, -halfInner, 1, inner);
-          ctx.fillStyle = pal.side;
-          ctx.fillRect(-halfInner, halfInner - 1, inner, 1);
-          ctx.fillRect(halfInner - 1, -halfInner, 1, inner);
-          ctx.fillStyle = pal.pin;
-          ctx.fillRect(-pinSize * 0.5, -pinSize * 0.5, pinSize, pinSize);
+          fw = Math.max(1, Math.round(inner * sc));
+          fh = inner;
+          fx = Math.round(cxMid - fw * 0.5);
+          fy = ty + gap;
         }}
-        ctx.restore();
+
+        if (Math.abs(cs) < 0.25) {{
+          ctx.fillStyle = specEdge;
+          ctx.fillRect(fx, fy, fw, fh);
+        }} else {{
+          ctx.fillStyle = f >= 0.5 ? pal.back : pal.top;
+          ctx.fillRect(fx, fy, fw, fh);
+          if (sc >= 0.45) {{
+            ctx.fillStyle = pal.hi;
+            ctx.fillRect(fx, fy, fw, 1);
+            ctx.fillRect(fx, fy, 1, fh);
+          }}
+        }}
         continue;
       }}
 
@@ -3892,23 +4221,20 @@ html[data-style="pixel"] .lightbox.open img {{
       if (normS > 1) normS = 1;
       var targetTrail = Math.pow(normS, 1.28) * 0.78 * t.trailWeight * envFade;
       var pitFade = Math.max(0, 1 - r / 0.45);
-      if (pitFade > 0.02) {{
+      if (pitFade > 0.03) {{
         ctx.globalAlpha = pitFade;
         ctx.fillStyle = recess;
         ctx.fillRect(tx, ty, tile, tile);
       }}
       var settleAlpha = (1 - r) * 1.0 + r * targetTrail;
-      if (settleAlpha < 0.025) continue;
+      if (settleAlpha < 0.03) continue;
       ctx.globalAlpha = settleAlpha;
       ctx.fillStyle = pal.back;
       ctx.fillRect(tx + gap, ty + gap, inner, inner);
-      if (r < 0.65) {{
-        ctx.globalAlpha = settleAlpha * (1 - r / 0.65);
+      if (r < 0.55) {{
+        ctx.globalAlpha = settleAlpha * (1 - r / 0.55);
         ctx.fillStyle = pal.hi;
         ctx.fillRect(tx + gap, ty + gap, inner, 1);
-        ctx.fillRect(tx + gap, ty + gap, 1, inner);
-        ctx.fillStyle = pal.pin;
-        ctx.fillRect(tx + gap + pinOff, ty + gap + pinOff, pinSize, pinSize);
       }}
     }}
     ctx.globalAlpha = 1;
@@ -4279,6 +4605,7 @@ html[data-style="pixel"] .lightbox.open img {{
       document.documentElement.setAttribute('data-style', normalized);
       try {{ localStorage.setItem(styleKey, normalized); }} catch (e) {{}}
       updateStyleControl();
+      syncPixelImages();
       syncVisualThemes();
       if (typeof updateScrollState === 'function' && topbar && progressBar) {{
         updateScrollState();
@@ -4292,6 +4619,7 @@ html[data-style="pixel"] .lightbox.open img {{
       setPageStyle(getStyle() === 'pixel' ? 'mira' : 'pixel', styleToggleBtn);
     }});
   }}
+  syncPixelImages();
 
   var themeToggleBtn = document.getElementById('theme-toggle');
   var coinFlipTimer = null;

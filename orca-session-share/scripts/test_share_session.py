@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -471,6 +472,29 @@ class TestReaderAndRenderer(unittest.TestCase):
         self.assertIn("vt-reactor-hold", index_html)
         self.assertIn("buildReactorGrid", index_html)
         self.assertIn("drawReactorFrame", index_html)
+        self.assertNotIn("data-pixel-tier", index_html)
+        self.assertNotIn("tier-preview-bar", index_html)
+        self.assertIn("syncPixelImages", index_html)
+        self.assertIn("OrcaPixelCJK", index_html)
+        self.assertIn("px-img-canvas", index_html)
+        self.assertIn("px-img-hd-tag", index_html)
+        self.assertIn("--px-strong-fg", index_html)
+        self.assertIn("OrcaPixelCJK", index_html)
+
+        # Verify build_font_face_css gracefully skips CJK fonts when cache is absent
+        import pixel_fonts
+        old_env = os.environ.get("ORCA_SHARE_FONT_CACHE")
+        try:
+            os.environ["ORCA_SHARE_FONT_CACHE"] = str(self.root / "no_such_fonts")
+            fallback_css = pixel_fonts.build_font_face_css("测试中文", self.root / "no_assets")
+            self.assertIn("OrcaPixelDisplay", fallback_css)
+            self.assertNotIn("fusion-pixel-prop.woff2", fallback_css)
+        finally:
+            if old_env is None:
+                os.environ.pop("ORCA_SHARE_FONT_CACHE", None)
+            else:
+                os.environ["ORCA_SHARE_FONT_CACHE"] = old_env
+
         self.assertIn('id="share-toast"', index_html)
         self.assertIn('id="orca-haptic-sw"', index_html)
         self.assertIn('type="checkbox" switch', index_html)
@@ -480,7 +504,7 @@ class TestReaderAndRenderer(unittest.TestCase):
         self.assertEqual(len(share_lines), 1)
         self.assertNotIn("[[orca-visual:", share_lines[0])
         self.assertNotIn("<script>", share_lines[0])
-        self.assertIn('data-default-style="pixel" data-style="pixel"', index_html)
+        self.assertIn('data-default-style="mira" data-style="mira"', index_html)
         self.assertIn("@font-face", index_html)
         self.assertIn("OrcaPixelDisplay", index_html)
         self.assertIn("OrcaPixelUI", index_html)
@@ -502,12 +526,12 @@ class TestReaderAndRenderer(unittest.TestCase):
         self.assertIn('visual: \'<svg class="icon-modern"', index_html)
         self.assertNotIn("msg-user-card::after", index_html)
 
-        # Verify explicit mira style override + invalid style rejection
-        mira_dir = self.root / "bundle_mira"
-        renderer.render_bundle(clean_doc, mira_dir, mode="clean", style="mira")
-        mira_html = (mira_dir / "index.html").read_text(encoding="utf-8")
-        self.assertIn('data-default-style="mira" data-style="mira"', mira_html)
-        self.assertNotIn("transition: all", mira_html)
+        # Verify explicit pixel style override + invalid style rejection
+        pixel_dir = self.root / "bundle_pixel"
+        renderer.render_bundle(clean_doc, pixel_dir, mode="clean", style="pixel")
+        pixel_html = (pixel_dir / "index.html").read_text(encoding="utf-8")
+        self.assertIn('data-default-style="pixel" data-style="pixel"', pixel_html)
+        self.assertNotIn("transition: all", pixel_html)
         with self.assertRaises(ValueError):
             renderer.render_bundle(clean_doc, self.root / "bad_style", mode="clean", style="neon")
 
@@ -692,23 +716,23 @@ class TestReaderAndRenderer(unittest.TestCase):
         pub_html = pub_html_path.read_text(encoding="utf-8")
         self.assertIn('id="mobile-turn-nav" role="group" aria-label="快速跳转用户消息">', pub_html)
         self.assertNotIn('id="mobile-turn-nav" role="group" aria-label="快速跳转用户消息" hidden>', pub_html)
-        self.assertIn('data-default-style="pixel" data-style="pixel"', pub_html)
+        self.assertIn('data-default-style="mira" data-style="mira"', pub_html)
 
         ledger_data = json.loads(ledger_file.read_text(encoding="utf-8"))
         self.assertEqual(ledger_data["shares"][0]["status"], "active")
-        self.assertEqual(ledger_data["shares"][0]["style"], "pixel")
+        self.assertEqual(ledger_data["shares"][0]["style"], "mira")
 
         rc_upd = share_session.main([
             "--config", str(cfg_file),
             "--ledger", str(ledger_file),
             "--user-data-dir", str(self.user_data),
-            "update", "TestSlug_123456", "--mode", "standard", "--style", "mira", "--json",
+            "update", "TestSlug_123456", "--mode", "standard", "--style", "pixel", "--json",
         ])
         self.assertEqual(rc_upd, 0)
         upd_html = pub_html_path.read_text(encoding="utf-8")
-        self.assertIn('data-default-style="mira" data-style="mira"', upd_html)
+        self.assertIn('data-default-style="pixel" data-style="pixel"', upd_html)
         ledger_upd = json.loads(ledger_file.read_text(encoding="utf-8"))
-        self.assertEqual(ledger_upd["shares"][0]["style"], "mira")
+        self.assertEqual(ledger_upd["shares"][0]["style"], "pixel")
 
         rc_rev = share_session.main([
             "--config", str(cfg_file),
@@ -814,7 +838,7 @@ class TestReaderAndRenderer(unittest.TestCase):
             scripts_dir=SCRIPTS_DIR,
         )
         remote_html = (out_bundle / "index.html").read_text(encoding="utf-8")
-        self.assertIn('data-default-style="pixel" data-style="pixel"', remote_html)
+        self.assertIn('data-default-style="mira" data-style="mira"', remote_html)
         self.assertIn("OrcaPixelDisplay", remote_html)
         self.assertIn("OrcaPixelUI", remote_html)
         self.assertEqual(doc_meta["session_id"], self.sid)

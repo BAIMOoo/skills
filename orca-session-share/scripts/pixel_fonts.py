@@ -5,9 +5,29 @@ Bundled Fonts (Latin subset WOFF2, self-contained inline data URIs):
   Licensed under the SIL Open Font License, Version 1.1.
 - Silkscreen Regular (400): Copyright 2022 The Silkscreen Project Authors (Jason Kottke).
   Licensed under the SIL Open Font License, Version 1.1.
+
+Optional Local CJK Pixel Fonts (SIL OFL 1.1, subsetted per page when cached locally):
+- Fusion Pixel 12px Proportional & Monospaced (zh_hans): Copyright TakWolf (github.com/TakWolf/fusion-pixel-font).
+  Licensed under the SIL Open Font License, Version 1.1.
 """
 
 from __future__ import annotations
+
+import os
+from pathlib import Path
+
+_CJK_PROP_CACHE_NAME = "fusion-pixel-12px-proportional-zh_hans.otf.woff2"
+_CJK_MONO_CACHE_NAME = "fusion-pixel-12px-monospaced-zh_hans.otf.woff2"
+_CJK_PROP_OUT_NAME = "fusion-pixel-prop.woff2"
+_CJK_MONO_OUT_NAME = "fusion-pixel-mono.woff2"
+
+_UI_SEED_CHARS = (
+    "".join(chr(c) for c in range(0x20, 0x7F))
+    + "目录关闭已复制标题与链接复制原图档位全文字含图片护眼框像素现代"
+    + "切换为深色主题浅色主题轮对话上一条下一条上下文已清空标记该轮次"
+    + "交互可视化暂无文字回复暂无提问目录关闭失败请手动地址栏链接"
+    + "纯净含思考工具摘要完整详情第张，。！？、：；“”‘’（）【】《》—…·「」『』"
+)
 
 PIXELIFY_SANS_WOFF2_B64 = (
     "d09GMgABAAAAAC7wABQAAAAAkdgAAC59AAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGoFjG8YqHIU6"
@@ -375,9 +395,84 @@ SILKSCREEN_WOFF2_B64 = (
 )
 
 
-def build_font_face_css() -> str:
-    """Return self-contained @font-face rules for display and UI pixel accents."""
-    return (
+def _resolve_cjk_cache_dir() -> Path:
+    override = os.environ.get("ORCA_SHARE_FONT_CACHE", "").strip()
+    if override:
+        return Path(override).expanduser()
+    return Path.home() / ".orca" / "session-share-cache" / "fonts"
+
+
+def _subset_woff2(src_path: Path, dst_path: Path, text: str) -> bool:
+    try:
+        from fontTools import subset  # type: ignore
+    except Exception:
+        return False
+    try:
+        opts = subset.Options(
+            flavor="woff2",
+            layout_features="*",
+            desubroutinize=False,
+            notdef_outline=True,
+        )
+        font = subset.load_font(str(src_path), opts)
+        try:
+            subsetter = subset.Subsetter(opts)
+            subsetter.populate(text=text)
+            subsetter.subset(font)
+            dst_path.parent.mkdir(parents=True, exist_ok=True)
+            subset.save_font(font, str(dst_path), opts)
+        finally:
+            try:
+                font.close()
+            except Exception:
+                pass
+        return dst_path.is_file() and dst_path.stat().st_size > 0
+    except Exception:
+        return False
+
+
+def build_cjk_pixel_font_css(used_text: str, assets_dir: Path | None) -> str:
+    """Subset cached Fusion Pixel 12px CJK fonts into assets_dir and return @font-face CSS."""
+    if assets_dir is None:
+        return ""
+    cache_dir = _resolve_cjk_cache_dir()
+    prop_src = cache_dir / _CJK_PROP_CACHE_NAME
+    mono_src = cache_dir / _CJK_MONO_CACHE_NAME
+    if not prop_src.is_file() or not mono_src.is_file():
+        return ""
+
+    chars = "".join(sorted(set(_UI_SEED_CHARS + (used_text or ""))))
+    prop_dst = assets_dir / _CJK_PROP_OUT_NAME
+    mono_dst = assets_dir / _CJK_MONO_OUT_NAME
+    has_prop = _subset_woff2(prop_src, prop_dst, chars)
+    has_mono = _subset_woff2(mono_src, mono_dst, chars)
+    rules: list[str] = []
+    if has_prop:
+        rules.append(
+            "@font-face {\n"
+            "  font-family: 'OrcaPixelCJK';\n"
+            f"  src: url('./assets/{_CJK_PROP_OUT_NAME}') format('woff2');\n"
+            "  font-weight: 400 700;\n"
+            "  font-style: normal;\n"
+            "  font-display: swap;\n"
+            "}\n"
+        )
+    if has_mono:
+        rules.append(
+            "@font-face {\n"
+            "  font-family: 'OrcaPixelCJKMono';\n"
+            f"  src: url('./assets/{_CJK_MONO_OUT_NAME}') format('woff2');\n"
+            "  font-weight: 400 700;\n"
+            "  font-style: normal;\n"
+            "  font-display: swap;\n"
+            "}\n"
+        )
+    return "".join(rules)
+
+
+def build_font_face_css(used_text: str = "", assets_dir: Path | None = None) -> str:
+    """Return self-contained @font-face rules for display, UI, and optional CJK pixel fonts."""
+    base = (
         "@font-face {\n"
         "  font-family: 'OrcaPixelDisplay';\n"
         f"  src: url('data:font/woff2;base64,{PIXELIFY_SANS_WOFF2_B64}') format('woff2');\n"
@@ -396,3 +491,4 @@ def build_font_face_css() -> str:
         "  unicode-range: U+0020-007E, U+00A0-00FF;\n"
         "}\n"
     )
+    return base + build_cjk_pixel_font_css(used_text, assets_dir)
