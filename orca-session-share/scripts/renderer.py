@@ -1239,8 +1239,7 @@ body {{
 .vt-wave {{
   display: none;
   position: fixed;
-  top: 0;
-  left: 0;
+  inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
@@ -1252,6 +1251,9 @@ html[data-vt-wave="on"] .vt-wave {{
 }}
 html[data-vt-wave="fallback"] .vt-wave {{
   display: block;
+}}
+::view-transition-group(root) {{
+  animation: none;
 }}
 ::view-transition-old(root),
 ::view-transition-new(root) {{
@@ -1275,26 +1277,31 @@ html[data-vt-wave="fallback"] .vt-wave {{
   to {{ clip-path: circle(calc(var(--vt-r, 150vmax) * 1.18) at var(--vt-x, 50%) var(--vt-y, 50%)); }}
 }}
 @keyframes vt-wave-sweep {{
-  from {{ --vt-p: 0; opacity: 0; }}
-  4% {{ opacity: 1; }}
+  from {{ --vt-p: 0; opacity: 0.92; }}
+  3% {{ opacity: 1; }}
   86% {{ opacity: 1; }}
   to {{ --vt-p: 1.18; opacity: 0; }}
 }}
+@keyframes vt-reactor-hold {{
+  from {{ opacity: 1; }}
+  to {{ opacity: 1; }}
+}}
 html[data-vt-dir="to-pixel"]::view-transition-new(root) {{
-  animation: vt-root-reveal 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: none;
+  clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%));
 }}
 html[data-vt-dir="to-pixel"]::view-transition-new(vt-wave) {{
-  animation: vt-wave-sweep 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  -webkit-mask-image: radial-gradient(circle at var(--vt-x, 50%) var(--vt-y, 50%), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 108px), rgba(0, 0, 0, 0.58) calc(var(--vt-p) * var(--vt-r, 150vmax) - 56px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) - 20px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) + 14px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) + 28px));
-  mask-image: radial-gradient(circle at var(--vt-x, 50%) var(--vt-y, 50%), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 108px), rgba(0, 0, 0, 0.58) calc(var(--vt-p) * var(--vt-r, 150vmax) - 56px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) - 20px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) + 14px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) + 28px));
+  animation: vt-reactor-hold 1160ms linear both;
+  -webkit-mask-image: none;
+  mask-image: none;
 }}
 html[data-vt-dir="to-mira"]::view-transition-new(root) {{
-  animation: vt-root-reveal 700ms var(--ease-out-expo) both;
+  animation: vt-root-reveal 920ms cubic-bezier(0.42, 0, 0.2, 1) 45ms both;
 }}
 html[data-vt-dir="to-mira"]::view-transition-new(vt-wave) {{
-  animation: vt-wave-sweep 700ms var(--ease-out-expo) both;
-  -webkit-mask-image: radial-gradient(circle at var(--vt-x, 50%) var(--vt-y, 50%), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 96px), rgba(0, 0, 0, 0.42) calc(var(--vt-p) * var(--vt-r, 150vmax) - 34px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) - 6px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) + 4px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) + 18px));
-  mask-image: radial-gradient(circle at var(--vt-x, 50%) var(--vt-y, 50%), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 96px), rgba(0, 0, 0, 0.42) calc(var(--vt-p) * var(--vt-r, 150vmax) - 34px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) - 6px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) + 4px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) + 18px));
+  animation: vt-wave-sweep 920ms cubic-bezier(0.42, 0, 0.2, 1) 45ms both;
+  -webkit-mask-image: radial-gradient(circle at var(--vt-x, 50%) var(--vt-y, 50%), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 108px), rgba(0, 0, 0, 0.44) calc(var(--vt-p) * var(--vt-r, 150vmax) - 42px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) - 8px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) + 8px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) + 22px));
+  mask-image: radial-gradient(circle at var(--vt-x, 50%) var(--vt-y, 50%), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) - 108px), rgba(0, 0, 0, 0.44) calc(var(--vt-p) * var(--vt-r, 150vmax) - 42px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) - 8px), #000 calc(var(--vt-p) * var(--vt-r, 150vmax) + 8px), transparent calc(var(--vt-p) * var(--vt-r, 150vmax) + 22px));
 }}
 html[data-vt-dir="to-dark"]::view-transition-new(root),
 html[data-vt-dir="to-light"]::view-transition-new(root) {{
@@ -1332,27 +1339,24 @@ html.dark[data-vt-dir="to-light"] .theme-coin-rotor {{
   isolation: auto;
 }}
 @keyframes vt-coin-old-flip {{
-  0% {{ transform: perspective(420px) rotateY(0deg) scale(1) translateY(0); opacity: 1; filter: brightness(1); }}
-  12% {{ transform: perspective(420px) rotateY(-14deg) scale(0.92) translateY(1px); opacity: 1; filter: brightness(0.96); }}
-  46% {{ transform: perspective(420px) rotateY(86deg) scale(1.26) translateY(-4px); opacity: 1; filter: brightness(1.35); }}
-  50% {{ transform: perspective(420px) rotateY(90deg) scale(1.26) translateY(-4px); opacity: 0; filter: brightness(1.35); }}
-  100% {{ transform: perspective(420px) rotateY(180deg) scale(1) translateY(0); opacity: 0; filter: brightness(1); }}
+  0% {{ transform: perspective(480px) rotateY(0deg); opacity: 1; filter: brightness(1); }}
+  48% {{ transform: perspective(480px) rotateY(88deg); opacity: 1; filter: brightness(1.14); }}
+  50% {{ transform: perspective(480px) rotateY(90deg); opacity: 0; filter: brightness(1.14); }}
+  100% {{ transform: perspective(480px) rotateY(180deg); opacity: 0; filter: brightness(1); }}
 }}
 @keyframes vt-coin-new-flip {{
-  0% {{ transform: perspective(420px) rotateY(-180deg) scale(1) translateY(0); opacity: 0; filter: brightness(1); }}
-  50% {{ transform: perspective(420px) rotateY(-90deg) scale(1.26) translateY(-4px); opacity: 0; filter: brightness(1.32); }}
-  54% {{ transform: perspective(420px) rotateY(-84deg) scale(1.26) translateY(-4px); opacity: 1; filter: brightness(1.32); }}
-  82% {{ transform: perspective(420px) rotateY(14deg) scale(1.06) translateY(0.5px); opacity: 1; filter: brightness(1.06); }}
-  92% {{ transform: perspective(420px) rotateY(-4deg) scale(0.99) translateY(0); opacity: 1; filter: brightness(1); }}
-  100% {{ transform: perspective(420px) rotateY(0deg) scale(1) translateY(0); opacity: 1; filter: brightness(1); }}
+  0% {{ transform: perspective(480px) rotateY(-180deg); opacity: 0; filter: brightness(1); }}
+  50% {{ transform: perspective(480px) rotateY(-90deg); opacity: 0; filter: brightness(1.14); }}
+  52% {{ transform: perspective(480px) rotateY(-88deg); opacity: 1; filter: brightness(1.14); }}
+  100% {{ transform: perspective(480px) rotateY(0deg); opacity: 1; filter: brightness(1); }}
 }}
 ::view-transition-old(theme-coin) {{
-  animation: vt-coin-old-flip 700ms cubic-bezier(0.28, 0.72, 0.24, 1) both;
+  animation: vt-coin-old-flip 460ms cubic-bezier(0.4, 0, 0.2, 1) both;
   backface-visibility: hidden;
   mix-blend-mode: normal;
 }}
 ::view-transition-new(theme-coin) {{
-  animation: vt-coin-new-flip 700ms cubic-bezier(0.28, 0.72, 0.24, 1) both;
+  animation: vt-coin-new-flip 460ms cubic-bezier(0.4, 0, 0.2, 1) both;
   backface-visibility: hidden;
   mix-blend-mode: normal;
 }}
@@ -1586,20 +1590,14 @@ html[data-style="pixel"] .copy-btn[data-copied="true"] .icon-check.icon-pixel {{
   cursor: default;
 }}
 @keyframes coin-flip-to-dark {{
-  0% {{ transform: rotateY(0deg) scale(1) translateY(0); filter: brightness(1); }}
-  12% {{ transform: rotateY(-14deg) scale(0.92) translateY(1px); filter: brightness(0.96); }}
-  48% {{ transform: rotateY(90deg) scale(1.26) translateY(-4px); filter: brightness(1.35); }}
-  82% {{ transform: rotateY(194deg) scale(1.06) translateY(0.5px); filter: brightness(1.06); }}
-  92% {{ transform: rotateY(176deg) scale(0.99) translateY(0); filter: brightness(1); }}
-  100% {{ transform: rotateY(180deg) scale(1) translateY(0); filter: brightness(1); }}
+  0% {{ transform: rotateY(0deg); filter: brightness(1); }}
+  50% {{ transform: rotateY(90deg); filter: brightness(1.14); }}
+  100% {{ transform: rotateY(180deg); filter: brightness(1); }}
 }}
 @keyframes coin-flip-to-light {{
-  0% {{ transform: rotateY(180deg) scale(1) translateY(0); filter: brightness(1); }}
-  12% {{ transform: rotateY(166deg) scale(0.92) translateY(1px); filter: brightness(0.96); }}
-  48% {{ transform: rotateY(270deg) scale(1.26) translateY(-4px); filter: brightness(1.35); }}
-  82% {{ transform: rotateY(374deg) scale(1.06) translateY(0.5px); filter: brightness(1.06); }}
-  92% {{ transform: rotateY(356deg) scale(0.99) translateY(0); filter: brightness(1); }}
-  100% {{ transform: rotateY(360deg) scale(1) translateY(0); filter: brightness(1); }}
+  0% {{ transform: rotateY(180deg); filter: brightness(1); }}
+  50% {{ transform: rotateY(270deg); filter: brightness(1.14); }}
+  100% {{ transform: rotateY(360deg); filter: brightness(1); }}
 }}
 .theme-coin-btn {{
   position: relative;
@@ -1611,7 +1609,7 @@ html[data-style="pixel"] .copy-btn[data-copied="true"] .icon-check.icon-pixel {{
   height: 32px;
   border-radius: 50%;
   cursor: pointer;
-  perspective: 420px;
+  perspective: 480px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1629,31 +1627,31 @@ html[data-style="pixel"] .copy-btn[data-copied="true"] .icon-check.icon-pixel {{
   transform-style: preserve-3d;
   -webkit-transform-style: preserve-3d;
   transform: rotateY(0deg);
-  transition: transform 420ms var(--ease-spring);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }}
 html.dark .theme-coin-rotor {{
   transform: rotateY(180deg);
 }}
 .theme-coin-btn:hover .theme-coin-rotor {{
-  transform: rotateY(22deg) translateY(-1px);
+  transform: rotateY(12deg);
 }}
 html.dark .theme-coin-btn:hover .theme-coin-rotor {{
-  transform: rotateY(158deg) translateY(-1px);
+  transform: rotateY(168deg);
 }}
 .theme-coin-btn:active .theme-coin-rotor,
 .theme-coin-btn.is-pressed .theme-coin-rotor {{
-  transform: rotateY(0deg) scale(0.93);
+  transform: rotateY(0deg) scale(0.96);
 }}
 html.dark .theme-coin-btn:active .theme-coin-rotor,
 html.dark .theme-coin-btn.is-pressed .theme-coin-rotor {{
-  transform: rotateY(180deg) scale(0.93);
+  transform: rotateY(180deg) scale(0.96);
 }}
 .theme-coin-btn.is-flipping-dark .theme-coin-rotor {{
-  animation: coin-flip-to-dark 700ms cubic-bezier(0.28, 0.72, 0.24, 1) both;
+  animation: coin-flip-to-dark 460ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }}
 .theme-coin-btn.is-flipping-light .theme-coin-rotor {{
-  animation: coin-flip-to-light 700ms cubic-bezier(0.28, 0.72, 0.24, 1) both;
+  animation: coin-flip-to-light 460ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }}
 .coin-edge {{
   position: absolute;
@@ -2940,14 +2938,15 @@ html[data-style="pixel"] .theme-coin-btn.is-pressed .coin-shadow {{
 }}
 html[data-style="pixel"] .theme-coin-btn:active .theme-coin-rotor,
 html[data-style="pixel"] .theme-coin-btn.is-pressed .theme-coin-rotor {{
-  transform: rotateY(0deg) translateY(2px);
+  transform: rotateY(0deg) translateY(1px);
 }}
 html.dark[data-style="pixel"] .theme-coin-btn:active .theme-coin-rotor,
 html.dark[data-style="pixel"] .theme-coin-btn.is-pressed .theme-coin-rotor {{
-  transform: rotateY(180deg) translateY(2px);
+  transform: rotateY(180deg) translateY(1px);
 }}
 html[data-style="pixel"] .theme-coin-rotor {{
   border-radius: 0;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }}
 html[data-style="pixel"] .coin-edge {{
   inset: 0;
@@ -3616,7 +3615,9 @@ html[data-style="pixel"] .lightbox.open img {{
   }}
   var vtCanvas = document.getElementById('vt-wave');
   var activeVt = null;
+  var activeRootAnim = null;
   var fallbackRaf = null;
+  var reactorRaf = null;
   var offWaveCanvas = null;
 
   function clearWaveCanvas() {{
@@ -3628,14 +3629,258 @@ html[data-style="pixel"] .lightbox.open img {{
     }}
   }}
 
-  function cancelFallbackWave() {{
+  function cancelActiveWave() {{
     if (fallbackRaf) {{
       window.cancelAnimationFrame(fallbackRaf);
       fallbackRaf = null;
     }}
+    if (reactorRaf) {{
+      window.cancelAnimationFrame(reactorRaf);
+      reactorRaf = null;
+    }}
+    if (activeRootAnim) {{
+      try {{ activeRootAnim.cancel(); }} catch (e) {{}}
+      activeRootAnim = null;
+    }}
+    if (activeVt) {{
+      try {{ activeVt.skipTransition(); }} catch (e) {{}}
+      activeVt = null;
+    }}
     document.documentElement.removeAttribute('data-vt-wave');
     document.documentElement.removeAttribute('data-vt-dir');
     clearWaveCanvas();
+  }}
+
+  function buildReactorGrid(cx, cy, vw, vh) {{
+    var tile = vw <= 640 ? 26 : (vw < 900 ? 32 : 36);
+    var ox = Math.round(((cx - tile * 0.5) % tile + tile) % tile - tile);
+    var oy = Math.round(((cy - tile * 0.5) % tile + tile) % tile - tile);
+    var tiles = [];
+    for (var y = oy, row = 0; y < vh + tile; y += tile, row++) {{
+      for (var x = ox, col = 0; x < vw + tile; x += tile, col++) {{
+        var tx = x + tile * 0.5;
+        var ty = y + tile * 0.5;
+        var dist = Math.hypot(tx - cx, ty - cy);
+        var h = ((col * 73856093) ^ (row * 19349663)) >>> 0;
+        var jitter = (((h % 1000) / 1000) - 0.5) * 0.10;
+        var bucket = (h >>> 10) % 100;
+        var palIdx = 0;
+        if (bucket >= 95) palIdx = 5;
+        else if (bucket >= 89) palIdx = 4;
+        else if (bucket >= 82) palIdx = 3;
+        else if (bucket >= 72) palIdx = 2;
+        else if (bucket >= 45) palIdx = 1;
+        tiles.push({{
+          x: x,
+          y: y,
+          dist: dist,
+          jitter: jitter,
+          palIdx: palIdx,
+          axis: (col + row + (h & 1)) & 1,
+          liftMul: 0.85 + (((h >>> 4) % 40) / 100)
+        }});
+      }}
+    }}
+    tiles.sort(function (a, b) {{ return a.dist - b.dist; }});
+    var bandHalf = tile * 4.4;
+    var maxR = Math.ceil(Math.hypot(Math.max(cx, vw - cx), Math.max(cy, vh - cy))) + tile;
+    var endR = maxR + 1.3 * bandHalf;
+    var totalSpan = maxR + 2.3 * bandHalf;
+    return {{
+      tile: tile,
+      vw: vw,
+      vh: vh,
+      tiles: tiles,
+      bandHalf: bandHalf,
+      maxR: maxR,
+      endR: endR,
+      totalSpan: totalSpan,
+      s0: bandHalf / totalSpan
+    }};
+  }}
+
+  function lowerBoundDist(tiles, minDist) {{
+    var lo = 0;
+    var hi = tiles.length;
+    while (lo < hi) {{
+      var mid = (lo + hi) >>> 1;
+      if (tiles[mid].dist < minDist) lo = mid + 1;
+      else hi = mid;
+    }}
+    return lo;
+  }}
+
+  function drawReactorFrame(ctx, grid, s, targetDark) {{
+    var vw = grid.vw;
+    var vh = grid.vh;
+    var tile = grid.tile;
+    var tiles = grid.tiles;
+    var bandHalf = grid.bandHalf;
+    var twoBand = 2 * bandHalf;
+    var Rwave = -bandHalf + s * grid.totalSpan;
+    var minDist = Rwave - bandHalf * 1.18;
+    var maxDist = Rwave + bandHalf * 1.48;
+
+    ctx.clearRect(0, 0, vw, vh);
+    if (s >= 1) return;
+
+    var shaft = targetDark ? '#090b10' : '#222630';
+    var shaftInner = targetDark ? '#030407' : '#14171f';
+    var shaftRim = targetDark ? '#1e2533' : '#3a4152';
+    var grout = targetDark ? 'rgba(148, 168, 204, 0.24)' : 'rgba(34, 38, 48, 0.48)';
+    var specEdge = targetDark ? '#d7e6ff' : '#fffbf2';
+    var pals = targetDark
+      ? [
+          {{ top: '#2a303c', hi: '#465064', side: '#181c24', back: '#242b38', pin: '#0d1016' }},
+          {{ top: '#212630', hi: '#3a4354', side: '#14171f', back: '#1d222d', pin: '#0b0d12' }},
+          {{ top: '#3c594b', hi: '#587d6b', side: '#23362d', back: '#344f42', pin: '#16241d' }},
+          {{ top: '#a34438', hi: '#c95d4e', side: '#65261e', back: '#8c392e', pin: '#3e1611' }},
+          {{ top: '#3c5f9e', hi: '#648cd4', side: '#223861', back: '#33538c', pin: '#162542' }},
+          {{ top: '#485164', hi: '#6e7b96', side: '#292f3b', back: '#3d4659', pin: '#1a1e26' }}
+        ]
+      : [
+          {{ top: '#ebe7dd', hi: '#faf8f2', side: '#aaa396', back: '#e2ddd0', pin: '#656159' }},
+          {{ top: '#dad5c9', hi: '#f2eee5', side: '#999386', back: '#d0cabd', pin: '#58544c' }},
+          {{ top: '#8ea592', hi: '#b4c9b8', side: '#5a6e5e', back: '#819986', pin: '#39473b' }},
+          {{ top: '#cc5c4a', hi: '#e67d6c', side: '#8a3426', back: '#ba503f', pin: '#591e15' }},
+          {{ top: '#5679ba', hi: '#7da0e0', side: '#334d80', back: '#496cae', pin: '#1e2f52' }},
+          {{ top: '#525864', hi: '#788091', side: '#2e333b', back: '#444a56', pin: '#1b1e24' }}
+        ];
+
+    var startIdx = lowerBoundDist(tiles, minDist);
+    var gap = 1;
+    var inner = tile - gap * 2;
+    var pinSize = tile <= 28 ? 4 : 6;
+    var halfPin = pinSize * 0.5;
+    var halfInner = inner * 0.5;
+
+    for (var i = startIdx; i < tiles.length; i++) {{
+      var t = tiles[i];
+      if (t.dist > maxDist) break;
+      var u = (Rwave - t.dist) / twoBand + 0.5 + t.jitter;
+      if (u <= -0.18 || u >= 1.0) continue;
+
+      var tx = t.x;
+      var ty = t.y;
+      var pal = pals[t.palIdx];
+
+      if (u < 0.0) {{
+        var etch = Math.min(1, Math.max(0, (u + 0.18) / 0.22));
+        ctx.globalAlpha = etch * 0.45;
+        ctx.strokeStyle = grout;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(tx + 0.5, ty + 0.5, tile - 1, tile - 1);
+        continue;
+      }}
+
+      if (u < 0.26) {{
+        var p = u / 0.26;
+        var pitAlpha = Math.min(1, u / 0.14);
+        if (pitAlpha > 0) {{
+          ctx.globalAlpha = pitAlpha;
+          ctx.fillStyle = shaft;
+          ctx.fillRect(tx, ty, tile, tile);
+        }}
+        var easeOut = 1 - Math.pow(1 - p, 2.5);
+        var lift = easeOut * 6.5 * t.liftMul;
+        var capAlpha = Math.min(1, u / 0.16);
+        var cxPos = Math.round(tx + gap - lift * 0.35);
+        var cyPos = Math.round(ty + gap - lift);
+        var sideW = Math.max(2, Math.round(lift * 0.72));
+        var sideH = Math.max(2, Math.round(lift));
+
+        ctx.globalAlpha = capAlpha * 0.36;
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(tx + gap + 2, ty + gap + 2, inner, inner);
+
+        ctx.globalAlpha = capAlpha;
+        ctx.fillStyle = pal.side;
+        ctx.fillRect(cxPos, cyPos + inner, inner, sideH);
+        ctx.fillRect(cxPos + inner, cyPos, sideW, inner + sideH);
+
+        ctx.fillStyle = pal.top;
+        ctx.fillRect(cxPos, cyPos, inner, inner);
+        ctx.fillStyle = pal.hi;
+        ctx.fillRect(cxPos, cyPos, inner, 2);
+        ctx.fillRect(cxPos, cyPos, 2, inner);
+        ctx.fillStyle = pal.side;
+        ctx.fillRect(cxPos, cyPos + inner - 1, inner, 1);
+        ctx.fillRect(cxPos + inner - 1, cyPos, 1, inner);
+
+        var px0 = Math.round(cxPos + halfInner - halfPin);
+        var py0 = Math.round(cyPos + halfInner - halfPin);
+        ctx.fillStyle = pal.pin;
+        ctx.fillRect(px0, py0, pinSize, pinSize);
+        ctx.fillStyle = pal.hi;
+        ctx.fillRect(px0 + 1, py0 + pinSize - 1, pinSize - 1, 1);
+        continue;
+      }}
+
+      if (u < 0.70) {{
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = shaft;
+        ctx.fillRect(tx, ty, tile, tile);
+        ctx.fillStyle = shaftInner;
+        ctx.fillRect(tx + 1, ty + 1, tile - 2, 2);
+        ctx.fillRect(tx + 1, ty + 1, 2, tile - 2);
+        ctx.fillStyle = shaftRim;
+        ctx.fillRect(tx, ty + tile - 1, tile, 1);
+        ctx.fillRect(tx + tile - 1, ty, 1, tile);
+
+        var f = (u - 0.26) / 0.44;
+        var angle = f * Math.PI;
+        var cs = Math.cos(angle);
+        var sc = Math.max(0.10, Math.abs(cs));
+        var peakLift = Math.sin(angle) * 4.5 * t.liftMul;
+
+        ctx.save();
+        ctx.translate(tx + tile * 0.5, ty + tile * 0.5 - peakLift);
+        if (t.axis === 0) ctx.scale(1, sc);
+        else ctx.scale(sc, 1);
+
+        var isBack = f >= 0.5;
+        ctx.fillStyle = isBack ? pal.back : pal.top;
+        ctx.fillRect(-halfInner, -halfInner, inner, inner);
+        if (Math.abs(cs) < 0.28) {{
+          ctx.fillStyle = specEdge;
+          ctx.fillRect(-halfInner, -halfInner, inner, inner);
+        }} else {{
+          ctx.fillStyle = pal.hi;
+          ctx.fillRect(-halfInner, -halfInner, inner, 2);
+          ctx.fillRect(-halfInner, -halfInner, 2, inner);
+          ctx.fillStyle = pal.side;
+          ctx.fillRect(-halfInner, halfInner - 1, inner, 1);
+          ctx.fillRect(halfInner - 1, -halfInner, 1, inner);
+          ctx.fillStyle = pal.pin;
+          ctx.fillRect(-halfPin, -halfPin, pinSize, pinSize);
+          if (isBack) {{
+            ctx.fillStyle = specEdge;
+            ctx.fillRect(-halfInner + 2, -halfInner + 2, 2, 2);
+          }}
+        }}
+        ctx.restore();
+        continue;
+      }}
+
+      var r = (u - 0.70) / 0.30;
+      var stepAlpha = Math.max(0, 1 - Math.floor(r * 5) / 4);
+      if (stepAlpha <= 0) continue;
+      ctx.globalAlpha = stepAlpha;
+      ctx.fillStyle = pal.back;
+      ctx.fillRect(tx + gap, ty + gap, inner, inner);
+      ctx.fillStyle = pal.hi;
+      ctx.fillRect(tx + gap, ty + gap, inner, 2);
+      ctx.fillRect(tx + gap, ty + gap, 2, inner);
+      ctx.fillStyle = pal.side;
+      ctx.fillRect(tx + gap, ty + gap + inner - 1, inner, 1);
+      ctx.fillRect(tx + gap + inner - 1, ty + gap, 1, inner);
+      ctx.fillStyle = pal.pin;
+      ctx.fillRect(tx + gap + Math.round(halfInner - halfPin), ty + gap + Math.round(halfInner - halfPin), pinSize, pinSize);
+      ctx.strokeStyle = grout;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(tx + 0.5, ty + 0.5, tile - 1, tile - 1);
+    }}
+    ctx.globalAlpha = 1;
   }}
 
   function renderWavePatternTo(canvas, dir, cx, cy, vw, vh, dpr, targetDark) {{
@@ -3645,61 +3890,6 @@ html[data-style="pixel"] .lightbox.open img {{
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, vw, vh);
-
-    if (dir === 'to-pixel') {{
-      var pitch = vw <= 640 ? 10 : 12;
-      var cols = Math.ceil(vw / pitch);
-      var rows = Math.ceil(vh / pitch);
-      var bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-      var pal = targetDark
-        ? ['#6c9bf2', '#f07b64', '#9d85f2', '#1b1f28', '#f4f2ee', '#93bbff']
-        : ['#2a58c0', '#ec6a52', '#7c5ce0', '#fffdf8', '#6c9bf2', '#2c313a'];
-
-      ctx.strokeStyle = targetDark ? 'rgba(108, 155, 242, 0.08)' : 'rgba(42, 88, 192, 0.07)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (var gx = 0; gx <= vw; gx += pitch) {{
-        ctx.moveTo(gx + 0.5, 0);
-        ctx.lineTo(gx + 0.5, vh);
-      }}
-      for (var gy = 0; gy <= vh; gy += pitch) {{
-        ctx.moveTo(0, gy + 0.5);
-        ctx.lineTo(vw, gy + 0.5);
-      }}
-      ctx.stroke();
-
-      for (var r = 0; r < rows; r++) {{
-        for (var c = 0; c < cols; c++) {{
-          var px = c * pitch;
-          var py = r * pitch;
-          var dx = (px + pitch * 0.5) - cx;
-          var dy = (py + pitch * 0.5) - cy;
-          var angWave = Math.sin(Math.atan2(dy, dx) * 6 + Math.hypot(dx, dy) * 0.03) * 2.5;
-          var bIdx = ((r & 3) << 2) | (c & 3);
-          var score = bayer[bIdx] + angWave;
-          if (score < 4.5) continue;
-
-          var h = ((c * 73856093) ^ (r * 19349663)) >>> 0;
-          ctx.fillStyle = pal[h % pal.length];
-          if (score > 13.0) {{
-            ctx.globalAlpha = 0.88;
-            ctx.fillRect(px + 1, py + 1, pitch - 2, pitch - 2);
-          }} else if (score > 9.2) {{
-            var mid = Math.max(4, pitch - 5);
-            var moff = Math.floor((pitch - mid) * 0.5);
-            ctx.globalAlpha = 0.80;
-            ctx.fillRect(px + moff, py + moff, mid, mid);
-          }} else {{
-            var offX = (h & 3) + 1;
-            var offY = ((h >> 2) & 3) + 1;
-            ctx.globalAlpha = 0.66;
-            ctx.fillRect(px + offX, py + offY, 4, 4);
-          }}
-        }}
-      }}
-      ctx.globalAlpha = 1;
-      return;
-    }}
 
     if (dir === 'to-mira') {{
       var silkFill = null;
@@ -3712,11 +3902,11 @@ html[data-style="pixel"] .lightbox.open img {{
           cg.addColorStop(0.72, 'rgba(147, 187, 255, 0.72)');
           cg.addColorStop(1.0, 'rgba(108, 155, 242, 0.86)');
         }} else {{
-          cg.addColorStop(0.0, 'rgba(42, 88, 192, 0.82)');
-          cg.addColorStop(0.26, 'rgba(124, 92, 224, 0.78)');
-          cg.addColorStop(0.50, 'rgba(236, 106, 82, 0.82)');
-          cg.addColorStop(0.74, 'rgba(255, 255, 255, 0.82)');
-          cg.addColorStop(1.0, 'rgba(42, 88, 192, 0.82)');
+          cg.addColorStop(0.0, 'rgba(42, 88, 192, 0.84)');
+          cg.addColorStop(0.26, 'rgba(124, 92, 224, 0.80)');
+          cg.addColorStop(0.50, 'rgba(236, 106, 82, 0.84)');
+          cg.addColorStop(0.74, 'rgba(116, 162, 240, 0.78)');
+          cg.addColorStop(1.0, 'rgba(42, 88, 192, 0.84)');
         }}
         silkFill = cg;
       }} else {{
@@ -3807,28 +3997,152 @@ html[data-style="pixel"] .lightbox.open img {{
     renderWavePatternTo(vtCanvas, dir, cx, cy, vw, vh, dpr, targetDark);
   }}
 
+  function runReactorTransition(cx, cy, vw, vh, targetDark, applyDomFn) {{
+    var rootEl = document.documentElement;
+    if (typeof document.startViewTransition === 'function' && vtCanvas && vtCanvas.getContext) {{
+      try {{
+        var grid = null;
+        var localCx = cx;
+        var localCy = cy;
+        var rCtx = vtCanvas.getContext('2d');
+        var dpr = vw >= 900 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+        var vt = document.startViewTransition(function () {{
+          applyDomFn(true);
+          rootEl.setAttribute('data-vt-wave', 'on');
+          var cvRect = vtCanvas.getBoundingClientRect();
+          var cw = cvRect && cvRect.width > 0 ? Math.round(cvRect.width) : vw;
+          var ch = cvRect && cvRect.height > 0 ? Math.round(cvRect.height) : vh;
+          localCx = Number((cx - (cvRect ? cvRect.left : 0)).toFixed(1));
+          localCy = Number((cy - (cvRect ? cvRect.top : 0)).toFixed(1));
+          rootEl.style.setProperty('--vt-x', localCx + 'px');
+          rootEl.style.setProperty('--vt-y', localCy + 'px');
+          vtCanvas.width = Math.max(1, Math.round(cw * dpr));
+          vtCanvas.height = Math.max(1, Math.round(ch * dpr));
+          rCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          grid = buildReactorGrid(localCx, localCy, cw, ch);
+          drawReactorFrame(rCtx, grid, 0, targetDark);
+        }});
+        activeVt = vt;
+        if (vt.ready) {{
+          vt.ready.then(function () {{
+            if (activeVt !== vt || !grid) return;
+            var endR = Math.ceil(grid.endR);
+            var rootAnim = rootEl.animate([
+              {{ clipPath: 'circle(0px at ' + localCx + 'px ' + localCy + 'px)', offset: 0 }},
+              {{ clipPath: 'circle(0px at ' + localCx + 'px ' + localCy + 'px)', offset: grid.s0 }},
+              {{ clipPath: 'circle(' + endR + 'px at ' + localCx + 'px ' + localCy + 'px)', offset: 1 }}
+            ], {{
+              duration: 1120,
+              delay: 30,
+              easing: 'cubic-bezier(0.36, 0.04, 0.2, 1)',
+              fill: 'both',
+              pseudoElement: '::view-transition-new(root)'
+            }});
+            activeRootAnim = rootAnim;
+            var lastS = -1;
+            var step = function () {{
+              if (activeVt !== vt) return;
+              var timing = rootAnim.effect ? rootAnim.effect.getComputedTiming() : null;
+              var prog = timing && typeof timing.progress === 'number' ? timing.progress : 0;
+              var s = Math.max(0, Math.min(1, prog));
+              if (Math.abs(s - lastS) > 1e-5) {{
+                lastS = s;
+                rCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                drawReactorFrame(rCtx, grid, s, targetDark);
+              }}
+              if (s < 1 || rootAnim.playState === 'paused') {{
+                reactorRaf = window.requestAnimationFrame(step);
+              }} else {{
+                reactorRaf = null;
+              }}
+            }};
+            reactorRaf = window.requestAnimationFrame(step);
+          }}).catch(function () {{}});
+        }}
+        if (vt.finished) {{
+          vt.finished.catch(function () {{}}).then(function () {{
+            if (activeVt === vt) {{
+              if (reactorRaf) {{
+                window.cancelAnimationFrame(reactorRaf);
+                reactorRaf = null;
+              }}
+              if (activeRootAnim) {{
+                try {{ activeRootAnim.cancel(); }} catch (e) {{}}
+                activeRootAnim = null;
+              }}
+              activeVt = null;
+              rootEl.removeAttribute('data-vt-wave');
+              rootEl.removeAttribute('data-vt-dir');
+              clearWaveCanvas();
+            }}
+          }});
+        }}
+        return;
+      }} catch (e) {{
+        rootEl.removeAttribute('data-vt-wave');
+        rootEl.removeAttribute('data-vt-dir');
+      }}
+    }}
+
+    if (vtCanvas && vtCanvas.getContext) {{
+      var fCtx = vtCanvas.getContext('2d');
+      var fDpr = vw >= 900 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+      vtCanvas.width = Math.max(1, Math.round(vw * fDpr));
+      vtCanvas.height = Math.max(1, Math.round(vh * fDpr));
+      var fGrid = buildReactorGrid(cx, cy, vw, vh);
+      rootEl.setAttribute('data-vt-wave', 'fallback');
+      var fDur = 1080;
+      var swapped = false;
+      var t0 = performance.now();
+      var drawFallback = function (now) {{
+        var rawT = Math.min(1, Math.max(0, (now - t0) / fDur));
+        var eased = rawT < 0.5 ? 4 * rawT * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
+        if (!swapped && eased >= 0.44) {{
+          swapped = true;
+          flashThemeTransition();
+          applyDomFn(false);
+        }}
+        fCtx.setTransform(fDpr, 0, 0, fDpr, 0, 0);
+        drawReactorFrame(fCtx, fGrid, eased, targetDark);
+        if (rawT < 1) {{
+          fallbackRaf = window.requestAnimationFrame(drawFallback);
+        }} else {{
+          fallbackRaf = null;
+          rootEl.removeAttribute('data-vt-wave');
+          rootEl.removeAttribute('data-vt-dir');
+          clearWaveCanvas();
+        }}
+      }};
+      fallbackRaf = window.requestAnimationFrame(drawFallback);
+      return;
+    }}
+
+    flashThemeTransition();
+    applyDomFn(false);
+  }}
+
   function runDimensionTransition(dir, originEl, targetDark, applyDomFn) {{
     var rootEl = document.documentElement;
-    cancelFallbackWave();
-    if (activeVt) {{
-      try {{ activeVt.skipTransition(); }} catch (e) {{}}
-      activeVt = null;
-    }}
+    cancelActiveWave();
 
     if (prefersReduced) {{
       applyDomFn(false);
       return;
     }}
 
-    var vw = window.innerWidth || rootEl.clientWidth || 1280;
-    var vh = window.innerHeight || rootEl.clientHeight || 800;
-    var cx = Math.round(vw / 2);
-    var cy = Math.round(vh / 2);
-    if (originEl && originEl.getBoundingClientRect) {{
-      var rect = originEl.getBoundingClientRect();
+    var vw = rootEl.clientWidth || window.innerWidth || 1280;
+    var vh = rootEl.clientHeight || window.innerHeight || 800;
+    var cx = Number((vw / 2).toFixed(1));
+    var cy = Number((vh / 2).toFixed(1));
+    var measureEl = originEl;
+    if (originEl && originEl.parentElement && originEl.parentElement.classList && originEl.parentElement.classList.contains('haptic-host')) {{
+      measureEl = originEl.parentElement;
+    }}
+    if (measureEl && measureEl.getBoundingClientRect) {{
+      var rect = measureEl.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {{
-        cx = Math.round(rect.left + rect.width / 2);
-        cy = Math.round(rect.top + rect.height / 2);
+        cx = Number((rect.left + rect.width / 2).toFixed(1));
+        cy = Number((rect.top + rect.height / 2).toFixed(1));
       }}
     }}
     var maxR = Math.ceil(Math.hypot(Math.max(cx, vw - cx), Math.max(cy, vh - cy))) + 24;
@@ -3837,12 +4151,24 @@ html[data-style="pixel"] .lightbox.open img {{
     rootEl.style.setProperty('--vt-r', maxR + 'px');
     rootEl.setAttribute('data-vt-dir', dir);
 
+    if (dir === 'to-pixel') {{
+      runReactorTransition(cx, cy, vw, vh, targetDark, applyDomFn);
+      return;
+    }}
+
     if (typeof document.startViewTransition === 'function') {{
       try {{
         var vt = document.startViewTransition(function () {{
           applyDomFn(true);
-          paintWaveCanvas(dir, cx, cy, vw, vh, targetDark);
           rootEl.setAttribute('data-vt-wave', 'on');
+          var cvRect = vtCanvas ? vtCanvas.getBoundingClientRect() : null;
+          var cw = cvRect && cvRect.width > 0 ? cvRect.width : vw;
+          var ch = cvRect && cvRect.height > 0 ? cvRect.height : vh;
+          var lcx = Number((cx - (cvRect ? cvRect.left : 0)).toFixed(1));
+          var lcy = Number((cy - (cvRect ? cvRect.top : 0)).toFixed(1));
+          rootEl.style.setProperty('--vt-x', lcx + 'px');
+          rootEl.style.setProperty('--vt-y', lcy + 'px');
+          paintWaveCanvas(dir, lcx, lcy, cw, ch, targetDark);
         }});
         activeVt = vt;
         if (vt.ready && vt.ready.catch) vt.ready.catch(function () {{}});
@@ -3874,14 +4200,16 @@ html[data-style="pixel"] .lightbox.open img {{
       if (ctx) {{
         rootEl.setAttribute('data-vt-wave', 'fallback');
         var isThemeWave = dir === 'to-dark' || dir === 'to-light';
-        var dur = isThemeWave ? 640 : 520;
+        var dur = isThemeWave ? 640 : 860;
         var swapped = false;
         var t0 = performance.now();
-        var bandIn = isThemeWave ? 108 : 100;
-        var bandOut = isThemeWave ? 22 : 24;
+        var bandIn = isThemeWave ? 108 : 108;
+        var bandOut = isThemeWave ? 22 : 22;
         var drawStep = function (now) {{
           var rawT = Math.min(1, Math.max(0, (now - t0) / dur));
-          var eased = 1 - Math.pow(1 - rawT, 3);
+          var eased = isThemeWave
+            ? (1 - Math.pow(1 - rawT, 3))
+            : (rawT < 0.5 ? 4 * rawT * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 3) / 2);
           if (!swapped && rawT >= 0.36) {{
             swapped = true;
             flashThemeTransition();
@@ -3973,7 +4301,7 @@ html[data-style="pixel"] .lightbox.open img {{
     if (coinFlipTimer) clearTimeout(coinFlipTimer);
     coinFlipTimer = setTimeout(function () {{
       themeToggleBtn.classList.remove('is-flipping-dark', 'is-flipping-light');
-    }}, 740);
+    }}, 500);
   }}
   function setDarkTheme(dark, originEl) {{
     var nextDark = !!dark;
