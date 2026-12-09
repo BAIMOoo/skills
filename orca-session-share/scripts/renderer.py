@@ -1251,6 +1251,7 @@ body {{
   height: 100%;
   pointer-events: none;
   z-index: 95;
+  image-rendering: pixelated;
 }}
 html[data-vt-wave="on"] .vt-wave {{
   display: block;
@@ -1382,8 +1383,18 @@ html.dark[data-vt-dir="to-light"] .theme-coin-rotor {{
 }}
 html[data-vt-dir="to-pixel"] .style-btn,
 html[data-vt-dir="to-mira"] .style-btn {{
+  view-transition-name: style-btn;
   transform: none !important;
   transition: none !important;
+}}
+::view-transition-group(style-btn) {{
+  z-index: 20;
+  animation: none;
+}}
+::view-transition-old(style-btn) {{ display: none; }}
+::view-transition-new(style-btn) {{
+  animation: none;
+  mix-blend-mode: normal;
 }}
 ::view-transition-new(theme-coin) {{
   animation: vt-coin-new-flip 460ms cubic-bezier(0.4, 0, 0.2, 1) both;
@@ -1527,8 +1538,9 @@ html.theme-switching .toc-item {{
   border-radius: 9px;
 }}
 .style-px-icon {{
-  --st-cell: 8px;
+  --st-cell: 6px;
   --st-gap: 2px;
+  --st-expand-scale: 1.2857;
   display: grid;
   grid-template-columns: repeat(2, var(--st-cell));
   grid-template-rows: repeat(2, var(--st-cell));
@@ -1537,12 +1549,44 @@ html.theme-switching .toc-item {{
   height: calc(var(--st-cell) * 2 + var(--st-gap));
   flex-shrink: 0;
   pointer-events: none;
+  transform-origin: center center;
 }}
 @media (max-width: 899px) {{
-  .style-px-icon {{ --st-cell: 7px; }}
+  .style-px-icon {{
+    --st-cell: 6px;
+    --st-expand-scale: 1.1429;
+  }}
 }}
 @media (max-width: 640px) {{
-  .style-px-icon {{ --st-cell: 6px; }}
+  .style-px-icon {{
+    --st-cell: 5px;
+    --st-expand-scale: 1.1667;
+  }}
+}}
+html[data-vt-dir="to-pixel"] .style-px-icon,
+html[data-vt-dir="to-mira"] .style-px-icon {{
+  --st-cell: 8px;
+}}
+@media (max-width: 899px) {{
+  html[data-vt-dir="to-pixel"] .style-px-icon,
+  html[data-vt-dir="to-mira"] .style-px-icon {{
+    --st-cell: 7px;
+  }}
+}}
+@media (max-width: 640px) {{
+  html[data-vt-dir="to-pixel"] .style-px-icon,
+  html[data-vt-dir="to-mira"] .style-px-icon {{
+    --st-cell: 6px;
+  }}
+}}
+@media (min-width: 1600px) {{
+  .style-px-icon {{
+    --st-expand-scale: 1.5714;
+  }}
+  html[data-vt-dir="to-pixel"] .style-px-icon,
+  html[data-vt-dir="to-mira"] .style-px-icon {{
+    --st-cell: 10px;
+  }}
 }}
 .st-sq {{
   display: block;
@@ -1552,6 +1596,18 @@ html.theme-switching .toc-item {{
   border-radius: 2px;
   border: 1.5px solid currentColor;
   background: transparent;
+  transform-origin: center center;
+  transition: border-radius 220ms ease, background-color 220ms ease, border-color 220ms ease;
+}}
+@keyframes style-icon-shrink {{
+  0% {{ transform: scale(var(--st-expand-scale, 1.2857)); }}
+  100% {{ transform: scale(1); }}
+}}
+.style-btn.is-shrinking .style-px-icon {{
+  animation: style-icon-shrink 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}}
+html[data-style="pixel"] .style-btn.is-shrinking .style-px-icon {{
+  animation: style-icon-shrink 280ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
 }}
 .ghost-btn:hover {{
   background: var(--surface);
@@ -1825,6 +1881,18 @@ html.dark .theme-coin-btn.is-pressed .theme-coin-rotor {{
   border: 0;
   border-top: 1px solid var(--border);
   margin: 4px 0;
+}}
+
+.msg-user-wrap,
+.msg-assistant {{
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 260px;
+}}
+html.cv-jumping {{
+  overflow-anchor: none;
+}}
+.toc-drawer:not(.open) .toc-list {{
+  content-visibility: hidden;
 }}
 
 /* User message: Mira soft cobalt tint rounded bubble, no inner boxes */
@@ -3112,18 +3180,40 @@ html[data-style="pixel"] .style-btn {{
 html[data-style="pixel"] .style-btn:hover {{
   transform: none;
 }}
-html[data-style="pixel"] .st-sq {{
+html[data-style="pixel"] .st-sq,
+html[data-vt-dir="to-pixel"] .st-sq,
+html[data-vt-dir="to-mira"] .st-sq {{
   border: 0;
   border-radius: 0;
 }}
-html[data-style="pixel"] .st-sq-1 {{ background: #3662d4; }}
-html[data-style="pixel"] .st-sq-2 {{ background: #ed7864; }}
-html[data-style="pixel"] .st-sq-3 {{ background: #876ce8; }}
-html[data-style="pixel"] .st-sq-4 {{ background: #4eb882; }}
-html.dark[data-style="pixel"] .st-sq-1 {{ background: #5c8ef2; }}
-html.dark[data-style="pixel"] .st-sq-2 {{ background: #f28670; }}
-html.dark[data-style="pixel"] .st-sq-3 {{ background: #9d84f5; }}
-html.dark[data-style="pixel"] .st-sq-4 {{ background: #56c48e; }}
+html[data-vt-dir="to-pixel"] .st-sq,
+html[data-vt-dir="to-mira"] .st-sq {{
+  transition: none;
+}}
+html[data-style="pixel"] .st-sq-1,
+html[data-vt-dir="to-pixel"] .st-sq-1,
+html[data-vt-dir="to-mira"] .st-sq-1 {{ background: #3662d4; }}
+html[data-style="pixel"] .st-sq-2,
+html[data-vt-dir="to-pixel"] .st-sq-2,
+html[data-vt-dir="to-mira"] .st-sq-2 {{ background: #ed7864; }}
+html[data-style="pixel"] .st-sq-3,
+html[data-vt-dir="to-pixel"] .st-sq-3,
+html[data-vt-dir="to-mira"] .st-sq-3 {{ background: #876ce8; }}
+html[data-style="pixel"] .st-sq-4,
+html[data-vt-dir="to-pixel"] .st-sq-4,
+html[data-vt-dir="to-mira"] .st-sq-4 {{ background: #4eb882; }}
+html.dark[data-style="pixel"] .st-sq-1,
+html.dark[data-vt-dir="to-pixel"] .st-sq-1,
+html.dark[data-vt-dir="to-mira"] .st-sq-1 {{ background: #5c8ef2; }}
+html.dark[data-style="pixel"] .st-sq-2,
+html.dark[data-vt-dir="to-pixel"] .st-sq-2,
+html.dark[data-vt-dir="to-mira"] .st-sq-2 {{ background: #f28670; }}
+html.dark[data-style="pixel"] .st-sq-3,
+html.dark[data-vt-dir="to-pixel"] .st-sq-3,
+html.dark[data-vt-dir="to-mira"] .st-sq-3 {{ background: #9d84f5; }}
+html.dark[data-style="pixel"] .st-sq-4,
+html.dark[data-vt-dir="to-pixel"] .st-sq-4,
+html.dark[data-vt-dir="to-mira"] .st-sq-4 {{ background: #56c48e; }}
 html[data-style="pixel"] #toc-toggle {{
   width: 68px;
   padding: 0;
@@ -3543,6 +3633,11 @@ html[data-style="pixel"] .lightbox.open img {{
   [data-reveal="pending"] {{
     opacity: 1 !important;
     transform: none !important;
+  }}
+  .style-px-icon,
+  .st-sq,
+  .style-btn.is-shrinking .style-px-icon {{
+    animation: none !important;
   }}
   .theme-coin-btn:hover .theme-coin-rotor {{ transform: rotateY(0deg); }}
   html.dark .theme-coin-btn:hover .theme-coin-rotor {{ transform: rotateY(180deg); }}
@@ -4003,6 +4098,7 @@ html[data-style="pixel"] .lightbox.open img {{
   var vtCanvas = document.getElementById('vt-wave');
   var activeVt = null;
   var activeRootAnim = null;
+  var activeIconAnim = null;
   var fallbackRaf = null;
   var reactorRaf = null;
   var deferredVtRaf = null;
@@ -4014,8 +4110,53 @@ html[data-style="pixel"] .lightbox.open img {{
   var cachedGridKey = '';
   var cachedGrid = null;
   var offWaveCanvas = null;
+  var trailCanvas = null;
+  var prewarmScheduled = false;
+  var prewarmDone = false;
+  var iconShrinkTimer = null;
+  var lastReadPct = 0;
+  var lastTrackW = 0;
+  var POLY_N = 40;
+  var POLY_PHI = [];
+  var POLY_COS = [];
+  var POLY_SIN = [];
+  for (var pk = 0; pk < POLY_N; pk++) {{
+    var pAng = (pk / POLY_N) * Math.PI * 2 - Math.PI;
+    POLY_PHI.push(pAng);
+    POLY_COS.push(Math.cos(pAng));
+    POLY_SIN.push(Math.sin(pAng));
+  }}
 
-  function applyStyleDomSync(styleVal) {{
+  function triggerIconShrink() {{
+    if (!styleToggleBtn || prefersReduced) return;
+    styleToggleBtn.classList.remove('is-shrinking');
+    void styleToggleBtn.offsetWidth;
+    styleToggleBtn.classList.add('is-shrinking');
+    if (iconShrinkTimer) window.clearTimeout(iconShrinkTimer);
+    iconShrinkTimer = window.setTimeout(function () {{
+      iconShrinkTimer = null;
+      if (styleToggleBtn) styleToggleBtn.classList.remove('is-shrinking');
+    }}, 360);
+  }}
+
+  function syncStyleIconSpin(s, isRetract) {{
+    var iconEl = styleToggleBtn ? styleToggleBtn.querySelector('.style-px-icon') : null;
+    if (!iconEl) return;
+    var clS = Math.max(0, Math.min(1, s));
+    var rotSign = isRetract ? -1 : 1;
+    var deg = rotSign * 720 * clS;
+    var vwNow = document.documentElement.clientWidth || window.innerWidth || 1280;
+    var spinDip = vwNow >= 1600 ? 0.16 : 0.09;
+    var sc = 1 - spinDip * Math.sin(Math.PI * clS);
+    iconEl.style.transform = 'rotate(' + deg.toFixed(2) + 'deg) scale(' + sc.toFixed(4) + ')';
+  }}
+
+  function clearStyleIconSpin() {{
+    var iconEl = styleToggleBtn ? styleToggleBtn.querySelector('.style-px-icon') : null;
+    if (iconEl) iconEl.style.transform = '';
+  }}
+
+  function applyStyleDomSync(styleVal, inVt) {{
     var normalized = styleVal === 'pixel' ? 'pixel' : 'mira';
     if (getStyle() !== normalized) {{
       document.documentElement.setAttribute('data-style', normalized);
@@ -4024,7 +4165,14 @@ html[data-style="pixel"] .lightbox.open img {{
     updateStyleControl();
     syncPixelImages();
     syncVisualThemes();
-    if (typeof updateScrollState === 'function' && topbar && progressBar) {{
+    if (inVt) {{
+      if (typeof progressBar !== 'undefined' && progressBar && lastTrackW > 0) {{
+        var totalCells = Math.max(1, Math.ceil(lastTrackW / 8));
+        var litCells = lastReadPct <= 0.001 ? 0 : (lastReadPct >= 0.995 ? totalCells : Math.max(1, Math.round(lastReadPct * totalCells)));
+        var pxWidth = litCells > 0 ? Math.min(lastTrackW, litCells * 8 - 2) : 0;
+        progressBar.style.setProperty('--read-px', pxWidth + 'px');
+      }}
+    }} else if (typeof updateScrollState === 'function' && topbar && progressBar) {{
       updateScrollState();
     }}
   }}
@@ -4058,6 +4206,11 @@ html[data-style="pixel"] .lightbox.open img {{
   function cancelActiveWave() {{
     var wasActive = !!(deferredVtTimer || deferredVtRaf || vtWatchdog || fallbackRaf || reactorRaf || activeRootAnim || activeVt || document.documentElement.hasAttribute('data-vt-wave') || document.documentElement.hasAttribute('data-vt-dir'));
     transitionSeq += 1;
+    if (iconShrinkTimer) {{
+      window.clearTimeout(iconShrinkTimer);
+      iconShrinkTimer = null;
+    }}
+    if (styleToggleBtn) styleToggleBtn.classList.remove('is-shrinking');
     if (deferredVtTimer) {{
       window.clearTimeout(deferredVtTimer);
       deferredVtTimer = null;
@@ -4082,6 +4235,10 @@ html[data-style="pixel"] .lightbox.open img {{
       try {{ activeRootAnim.cancel(); }} catch (e) {{}}
       activeRootAnim = null;
     }}
+    if (activeIconAnim) {{
+      try {{ activeIconAnim.cancel(); }} catch (e) {{}}
+      activeIconAnim = null;
+    }}
     if (activeVt) {{
       var oldVt = activeVt;
       activeVt = null;
@@ -4089,6 +4246,7 @@ html[data-style="pixel"] .lightbox.open img {{
     }}
     document.documentElement.removeAttribute('data-vt-wave');
     document.documentElement.removeAttribute('data-vt-dir');
+    clearStyleIconSpin();
     clearWaveCanvas();
     return wasActive;
   }}
@@ -4109,6 +4267,8 @@ html[data-style="pixel"] .lightbox.open img {{
 
   function cleanupCompletedVt(seq, vt) {{
     if (seq !== transitionSeq || (vt && activeVt && activeVt !== vt)) return;
+    var finishedDir = document.documentElement.getAttribute('data-vt-dir');
+    var wasStyleDir = finishedDir === 'to-pixel' || finishedDir === 'to-mira';
     if (vtWatchdog) {{
       window.clearTimeout(vtWatchdog);
       vtWatchdog = null;
@@ -4121,17 +4281,26 @@ html[data-style="pixel"] .lightbox.open img {{
       try {{ activeRootAnim.cancel(); }} catch (e) {{}}
       activeRootAnim = null;
     }}
+    if (activeIconAnim) {{
+      try {{ activeIconAnim.cancel(); }} catch (e) {{}}
+      activeIconAnim = null;
+    }}
     activeVt = null;
     document.documentElement.removeAttribute('data-vt-wave');
     document.documentElement.removeAttribute('data-vt-dir');
+    clearStyleIconSpin();
     clearWaveCanvas();
     reconcileLogicalDom();
+    if (wasStyleDir) triggerIconShrink();
+    if (wasStyleDir && typeof updateScrollState === 'function' && !prefersReduced) {{
+      window.requestAnimationFrame(updateScrollState);
+    }}
   }}
 
   function buildReactorGrid(cx, cy, vw, vh, anchorX, anchorY, tileOverride) {{
     var tile = (typeof tileOverride === 'number' && tileOverride >= 7)
       ? tileOverride
-      : (vw <= 640 ? 8 : (vw < 900 ? 9 : 10));
+      : (vw <= 640 ? 8 : (vw < 900 ? 9 : (vw >= 1600 ? 12 : 10)));
     var ox, oy;
     var iconCol = -9999;
     var iconRow = -9999;
@@ -4158,17 +4327,22 @@ html[data-style="pixel"] .lightbox.open img {{
         var jitter = (((h % 1000) / 1000) - 0.5) * 0.10;
         var bucket = (h >>> 10) % 100;
         var cMix = (h >>> 6) % 100;
-        var palIdx;
+        var palIdx = 0;
+        var iconSlot = -1;
         if (col === iconCol && row === iconRow) {{
+          iconSlot = 0;
           palIdx = 2;
           jitter = 0;
         }} else if (col === iconCol + 1 && row === iconRow) {{
+          iconSlot = 1;
           palIdx = 3;
           jitter = 0;
         }} else if (col === iconCol && row === iconRow + 1) {{
+          iconSlot = 2;
           palIdx = 5;
           jitter = 0;
         }} else if (col === iconCol + 1 && row === iconRow + 1) {{
+          iconSlot = 3;
           palIdx = 4;
           jitter = 0;
         }} else if (bucket < 26) {{
@@ -4185,12 +4359,21 @@ html[data-style="pixel"] .lightbox.open img {{
         var trailWeight = palIdx < 2
           ? (0.42 + (((h >>> 2) % 22) / 100))
           : (0.76 + (((h >>> 2) % 24) / 100));
+        var ang = Math.atan2(ty - cy, tx - cx);
         tiles.push({{
           x: x,
           y: y,
+          col: col,
+          row: row,
+          iconSlot: iconSlot,
           dist: dist,
+          angle: ang,
+          cos4A: Math.cos(4 * ang),
+          sin4A: Math.sin(4 * ang),
           jitter: jitter,
+          basePalIdx: palIdx,
           palIdx: palIdx,
+          colorRoll: ((h >>> 11) % 1000) / 1000,
           axis: (col + row + (h & 1)) & 1,
           trailWeight: trailWeight
         }});
@@ -4206,6 +4389,8 @@ html[data-style="pixel"] .lightbox.open img {{
       tile: tile,
       vw: vw,
       vh: vh,
+      cx: cx,
+      cy: cy,
       tiles: tiles,
       flipHalf: flipHalf,
       negOffset: negOffset,
@@ -4216,37 +4401,87 @@ html[data-style="pixel"] .lightbox.open img {{
     }};
   }}
 
-  function getOrBuildReactorGrid(cx, cy, vw, vh, anchorX, anchorY, tileOverride) {{
-    var key = Math.round(cx) + ':' + Math.round(cy) + ':' + vw + ':' + vh + ':' +
-      (typeof anchorX === 'number' ? Math.round(anchorX) : 'n') + ':' +
-      (typeof anchorY === 'number' ? Math.round(anchorY) : 'n') + ':' + (tileOverride || 0);
-    if (cachedGrid && cachedGridKey === key) return cachedGrid;
-    cachedGridKey = key;
-    cachedGrid = buildReactorGrid(cx, cy, vw, vh, anchorX, anchorY, tileOverride);
-    return cachedGrid;
+  function randomizeReactorGrid(grid) {{
+    if (!grid || !grid.tiles) return;
+    var nowMix = (Date.now() & 0xffff) >>> 0;
+    var seedA = (((Math.random() * 0x7fffffff) | 0) ^ nowMix ^ 0x9e3779b9) >>> 0;
+    var seedB = (((Math.random() * 0x7fffffff) | 0) ^ (seedA << 5) ^ 0x85ebca6b) >>> 0;
+    var shiftX = (seedA >>> 3) & 1023;
+    var shiftY = (seedB >>> 7) & 1023;
+    var palShift = (seedA >>> 13) % 8;
+    var tiles = grid.tiles;
+    for (var i = 0; i < tiles.length; i++) {{
+      var t = tiles[i];
+      if (t.iconSlot >= 0) {{
+        var iconPal = t.iconSlot === 0 ? 2 : (t.iconSlot === 1 ? 3 : (t.iconSlot === 2 ? 5 : 4));
+        t.basePalIdx = iconPal;
+        t.palIdx = iconPal;
+        t.jitter = 0;
+        continue;
+      }}
+      var rc = (t.col + shiftX) | 0;
+      var rr = (t.row + shiftY) | 0;
+      var h = (Math.imul(rc, 73856093) ^ Math.imul(rr, 19349663) ^ seedA) >>> 0;
+      var hm = (Math.imul(rc >> 2, 19349663) ^ Math.imul(rr >> 2, 83492791) ^ seedB) >>> 0;
+      var hc = (Math.imul(rc >> 1, 83492791) ^ Math.imul(rr >> 1, 2971215073) ^ seedA) >>> 0;
+      var bucket = (h >>> 10) % 100;
+      var cMix = (h >>> 6) % 100;
+      var palIdx;
+      if (bucket < 26) {{
+        palIdx = 0;
+      }} else if (bucket < 42) {{
+        palIdx = 1;
+      }} else if (cMix < 35) {{
+        palIdx = 2 + ((((hm >>> 8) & 7) + palShift) & 7);
+      }} else if (cMix < 70) {{
+        palIdx = 2 + ((((hc >>> 8) & 7) + palShift) & 7);
+      }} else {{
+        palIdx = 2 + ((((h >>> 18) & 7) + palShift) & 7);
+      }}
+      t.basePalIdx = palIdx;
+      t.palIdx = palIdx;
+      t.jitter = (((h % 1000) / 1000) - 0.5) * 0.10;
+      t.colorRoll = ((((h >>> 11) ^ (seedB & 1023)) >>> 0) % 1000) / 1000;
+      t.axis = (t.col + t.row + (h & 1)) & 1;
+      t.trailWeight = palIdx < 2
+        ? (0.42 + (((h >>> 2) % 22) / 100))
+        : (0.76 + (((h >>> 2) % 24) / 100));
+    }}
   }}
 
-  function drawReactorFrame(ctx, grid, s, targetDark, isRetract) {{
-    var vw = grid.vw;
-    var vh = grid.vh;
-    var tile = grid.tile;
+  function applyCouplingPalette(grid, isRetract) {{
+    if (!grid || !grid.tiles) return;
     var tiles = grid.tiles;
-    var flipHalf = grid.flipHalf;
-    var twoBand = 2 * flipHalf;
-    var waveS = isRetract ? (1 - s) : s;
-    var Rwave = -grid.negOffset + waveS * grid.totalSpan;
-    var maxDist = Rwave + flipHalf * 1.15;
+    var TWO_PI = Math.PI * 2;
+    var colorReach = grid.maxR * 0.80;
+    var rotSign = isRetract ? -1 : 1;
+    for (var i = 0; i < tiles.length; i++) {{
+      var t = tiles[i];
+      if (t.iconSlot >= 0) {{
+        t.palIdx = t.iconSlot === 0 ? 2 : (t.iconSlot === 1 ? 3 : (t.iconSlot === 2 ? 5 : 4));
+        continue;
+      }}
+      t.palIdx = t.basePalIdx;
+      if (t.dist < colorReach) {{
+        var sPassRaw = (t.dist + grid.negOffset) / grid.totalSpan;
+        var sPass = isRetract ? (1 - sPassRaw) : sPassRaw;
+        var waveThetaPass = rotSign * TWO_PI * sPass;
+        var rel = t.angle - waveThetaPass;
+        var normA = ((rel + Math.PI) % TWO_PI + TWO_PI) % TWO_PI;
+        var quadPalIdx = 2 + (Math.floor(normA / (Math.PI * 0.5)) & 3);
+        var dn = t.dist / colorReach;
+        var streamProb = Math.pow(Math.max(0, 1 - dn), 0.62);
+        if (t.basePalIdx >= 2) {{
+          if (t.colorRoll < streamProb * 0.96) t.palIdx = quadPalIdx;
+        }} else if (dn < 0.65) {{
+          if (t.colorRoll < streamProb * 0.72) t.palIdx = quadPalIdx;
+        }}
+      }}
+    }}
+  }}
 
-    ctx.clearRect(0, 0, vw, vh);
-    if (s >= 1) return;
-
-    var envFade = isRetract
-      ? (s >= 0.14 ? 1 : Math.max(0, s / 0.14))
-      : (s <= 0.72 ? 1 : Math.max(0, 1 - (s - 0.72) / 0.26));
-    if (envFade <= 0 && Rwave <= -flipHalf) return;
-
-    var flatBg = targetDark ? '#12151a' : '#f7f5ef';
-    var pals = targetDark
+  function getReactorPalettes(targetDark) {{
+    return targetDark
       ? [
           {{ top: '#28303e', back: '#232a36' }},
           {{ top: '#202632', back: '#1c222d' }},
@@ -4271,28 +4506,232 @@ html[data-style="pixel"] .lightbox.open img {{
           {{ top: '#e87aa8', back: '#d66795' }},
           {{ top: '#22262e', back: '#1b1e26' }}
         ];
+  }}
 
+  function prepareTrailCanvas(grid, targetDark, dpr) {{
+    if (!grid || !grid.tiles) return null;
+    if (!trailCanvas) trailCanvas = document.createElement('canvas');
+    var cw = Math.max(1, Math.round(grid.vw * dpr));
+    var ch = Math.max(1, Math.round(grid.vh * dpr));
+    if (trailCanvas.width !== cw) trailCanvas.width = cw;
+    if (trailCanvas.height !== ch) trailCanvas.height = ch;
+    var tCtx = trailCanvas.getContext('2d');
+    if (!tCtx) return null;
+    tCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    tCtx.clearRect(0, 0, grid.vw, grid.vh);
+    var pals = getReactorPalettes(targetDark);
+    var tile = grid.tile;
+    var inner = tile - 2;
+    var tiles = grid.tiles;
+    var lastStyle = '';
+    for (var i = 0; i < tiles.length; i++) {{
+      var t = tiles[i];
+      var fill = pals[t.palIdx].back;
+      if (fill !== lastStyle) {{
+        tCtx.fillStyle = fill;
+        lastStyle = fill;
+      }}
+      tCtx.globalAlpha = 0.78 * t.trailWeight;
+      tCtx.fillRect(t.x + 1, t.y + 1, inner, inner);
+    }}
+    tCtx.globalAlpha = 1;
+    return trailCanvas;
+  }}
+
+  function getOrBuildReactorGrid(cx, cy, vw, vh, anchorX, anchorY, tileOverride) {{
+    var key = Math.round(cx) + ':' + Math.round(cy) + ':' + vw + ':' + vh + ':' +
+      (typeof anchorX === 'number' ? Math.round(anchorX) : 'n') + ':' +
+      (typeof anchorY === 'number' ? Math.round(anchorY) : 'n') + ':' + (tileOverride || 0);
+    if (cachedGrid && cachedGridKey === key) return cachedGrid;
+    cachedGridKey = key;
+    cachedGrid = buildReactorGrid(cx, cy, vw, vh, anchorX, anchorY, tileOverride);
+    return cachedGrid;
+  }}
+
+  function prewarmStyleTransition() {{
+    if (prewarmDone || prefersReduced || !vtCanvas) return;
+    prewarmDone = true;
+    try {{
+      var rootEl = document.documentElement;
+      var vw = rootEl.clientWidth || window.innerWidth || 1280;
+      var vh = rootEl.clientHeight || window.innerHeight || 800;
+      var expandSq = vw <= 640 ? 6 : (vw < 900 ? 7 : (vw >= 1600 ? 10 : 8));
+      var tile = expandSq + 2;
+      var cx = Number((vw / 2).toFixed(1));
+      var cy = Number((vh / 2).toFixed(1));
+      var anchorX = null;
+      var anchorY = null;
+      var iconEl = styleToggleBtn ? styleToggleBtn.querySelector('.style-px-icon') : null;
+      if (iconEl && iconEl.getBoundingClientRect) {{
+        var ir = iconEl.getBoundingClientRect();
+        if (ir.width > 0 && ir.height > 0) {{
+          cx = Number((ir.left + ir.width / 2).toFixed(1));
+          cy = Number((ir.top + ir.height / 2).toFixed(1));
+          var halfExp = expandSq + 1;
+          anchorX = cx - halfExp - 1;
+          anchorY = cy - halfExp - 1;
+        }}
+      }}
+      getOrBuildReactorGrid(cx, cy, vw, vh, anchorX, anchorY, tile);
+      if (vtCanvas.width !== vw) vtCanvas.width = vw;
+      if (vtCanvas.height !== vh) vtCanvas.height = vh;
+    }} catch (e) {{}}
+    try {{
+      if (document.fonts && typeof document.fonts.forEach === 'function') {{
+        document.fonts.forEach(function (f) {{
+          if (f && f.family && f.family.indexOf('OrcaPixelCJK') !== -1 && f.status === 'unloaded' && typeof f.load === 'function') {{
+            f.load().catch(function () {{}});
+          }}
+        }});
+      }}
+    }} catch (e) {{}}
+  }}
+
+  function findFirstTileAtLeast(tiles, targetDist) {{
+    var lo = 0;
+    var hi = tiles.length;
+    while (lo < hi) {{
+      var mid = (lo + hi) >> 1;
+      if (tiles[mid].dist < targetDist) lo = mid + 1;
+      else hi = mid;
+    }}
+    return lo;
+  }}
+
+  function computeWavefrontMetrics(grid, s, isRetract) {{
+    var waveS = isRetract ? (1 - s) : s;
+    var Rwave = -grid.negOffset + waveS * grid.totalSpan;
+    var rotSign = isRetract ? -1 : 1;
+    var waveTheta = rotSign * 2 * Math.PI * s;
+    var baseAmp = Math.min(grid.tile * 5.6, grid.totalSpan / 33);
+    var openEnv = Math.min(1, Math.max(0, Rwave / (grid.tile * 16)));
+    var closeEnv = Math.min(1, Math.max(0, (grid.endR - Rwave) / (grid.tile * 14)));
+    var ampPx = baseAmp * openEnv * closeEnv;
+    var armGlow = 0.14;
+    return {{
+      waveS: waveS,
+      Rwave: Rwave,
+      waveTheta: waveTheta,
+      ampPx: ampPx,
+      armGlow: armGlow
+    }};
+  }}
+
+  function buildRootClipKeyframes(grid, isRetract) {{
+    var K = 36;
+    var kfs = new Array(K + 1);
+    var zeroPt = grid.cx.toFixed(1) + 'px ' + grid.cy.toFixed(1) + 'px';
+    for (var j = 0; j <= K; j++) {{
+      var s = j / K;
+      var wf = computeWavefrontMetrics(grid, s, isRetract);
+      var clipStr;
+      if (wf.Rwave <= 0) {{
+        var zpts = new Array(POLY_N);
+        for (var zk = 0; zk < POLY_N; zk++) zpts[zk] = zeroPt;
+        clipStr = 'polygon(' + zpts.join(',') + ')';
+      }} else {{
+        var pts = new Array(POLY_N);
+        var amp = wf.ampPx >= 0.5 ? wf.ampPx : 0;
+        for (var k = 0; k < POLY_N; k++) {{
+          var rk = amp > 0
+            ? Math.max(0, wf.Rwave + amp * (-Math.cos(4 * (POLY_PHI[k] - wf.waveTheta))))
+            : wf.Rwave;
+          pts[k] = (grid.cx + rk * POLY_COS[k]).toFixed(1) + 'px ' + (grid.cy + rk * POLY_SIN[k]).toFixed(1) + 'px';
+        }}
+        clipStr = 'polygon(' + pts.join(',') + ')';
+      }}
+      kfs[j] = {{ clipPath: clipStr, offset: s }};
+    }}
+    return kfs;
+  }}
+
+  function drawReactorFrame(ctx, grid, s, targetDark, isRetract) {{
+    var vw = grid.vw;
+    var vh = grid.vh;
+    var tile = grid.tile;
+    var tiles = grid.tiles;
+    var flipHalf = grid.flipHalf;
+    var twoBand = 2 * flipHalf;
+    var wf = computeWavefrontMetrics(grid, s, isRetract);
+    var Rwave = wf.Rwave;
+    var waveTheta = wf.waveTheta;
+    var ampPx = wf.ampPx;
+    var armGlow = wf.armGlow;
+    var maxShiftDist = ampPx + 0.06 * twoBand;
+    var innerCut = Rwave - flipHalf - maxShiftDist - tile;
+    var maxDist = Rwave + flipHalf + maxShiftDist + tile;
+
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, vw, vh);
+    if (s >= 1) return;
+
+    var envFade = isRetract
+      ? (s >= 0.14 ? 1 : Math.max(0, s / 0.14))
+      : (s <= 0.72 ? 1 : Math.max(0, 1 - (s - 0.72) / 0.26));
+    if (envFade <= 0 && Rwave <= -flipHalf) return;
+
+    var flatBg = targetDark ? '#12151a' : '#f7f5ef';
+    var pals = getReactorPalettes(targetDark);
     var gap = 1;
     var inner = tile - gap * 2;
     var safeR = Math.max(1, Rwave);
 
-    for (var i = 0; i < tiles.length; i++) {{
+    var startIdx = 0;
+    if (trailCanvas && envFade > 0.01 && innerCut > tile * 2) {{
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = envFade;
+      ctx.drawImage(trailCanvas, 0, 0, vw, vh);
+      ctx.globalCompositeOperation = 'destination-in';
+      ctx.globalAlpha = 1;
+      var g = ctx.createRadialGradient(grid.cx, grid.cy, 0, grid.cx, grid.cy, innerCut);
+      var stops = [0, 0.18, 0.36, 0.54, 0.72, 0.92, 0.995];
+      for (var si = 0; si < stops.length; si++) {{
+        var fr = stops[si];
+        var rn = Math.min(1, (fr * innerCut) / safeR);
+        g.addColorStop(fr, 'rgba(0,0,0,' + (rn * (0.72 + 0.28 * rn)).toFixed(4) + ')');
+      }}
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, vw, vh);
+      ctx.globalCompositeOperation = 'source-over';
+      startIdx = findFirstTileAtLeast(tiles, innerCut - tile * 0.78);
+    }}
+
+    var clearEdge = innerCut + tile * 0.78;
+    var c4w = ampPx > 0 ? Math.cos(4 * waveTheta) : 1;
+    var s4w = ampPx > 0 ? Math.sin(4 * waveTheta) : 0;
+    var lastFill = '';
+    var lastAlpha = -1;
+
+    for (var i = startIdx; i < tiles.length; i++) {{
       var t = tiles[i];
       if (t.dist > maxDist) break;
-      var u = (Rwave - t.dist) / twoBand + 0.5 + t.jitter;
-      if (u <= 0) continue;
-
       var tx = t.x;
       var ty = t.y;
+      if (startIdx > 0 && t.dist < clearEdge) {{
+        ctx.clearRect(tx, ty, tile, tile);
+      }}
+
+      var spiralVal = ampPx > 0 ? -(t.cos4A * c4w + t.sin4A * s4w) : 0;
+      var rFront = ampPx > 0 ? (Rwave + ampPx * spiralVal) : Rwave;
+      var u = (rFront - t.dist) / twoBand + 0.5 + t.jitter;
+      if (u <= 0) continue;
+
       var pal = pals[t.palIdx];
+      var fill, qAlpha;
 
       if (u >= 1.0) {{
         var norm = t.dist / safeR;
         if (norm > 1) norm = 1;
-        var radAlpha = Math.pow(norm, 1.28) * 0.78 * t.trailWeight * envFade;
+        var armDecay = u < 1.15 ? Math.max(0, 1 - (u - 0.95) / 0.20) : 0;
+        var armBoost = armGlow > 0 && armDecay > 0 ? Math.max(0.75, 1 + armGlow * spiralVal * armDecay) : 1;
+        var radAlpha = Math.min(0.92, (norm * (0.72 + 0.28 * norm)) * 0.78 * t.trailWeight * armBoost * envFade);
         if (radAlpha < 0.03) continue;
-        ctx.globalAlpha = radAlpha;
-        ctx.fillStyle = pal.back;
+        qAlpha = ((radAlpha * 50 + 0.5) | 0) * 0.02;
+        if (qAlpha !== lastAlpha) {{ ctx.globalAlpha = qAlpha; lastAlpha = qAlpha; }}
+        fill = pal.back;
+        if (fill !== lastFill) {{ ctx.fillStyle = fill; lastFill = fill; }}
         ctx.fillRect(tx + gap, ty + gap, inner, inner);
         continue;
       }}
@@ -4304,18 +4743,21 @@ html[data-style="pixel"] .lightbox.open img {{
         var off = Math.floor((tile - sz) * 0.5);
         var capAlpha = Math.min(1, p * 1.15) * envFade;
         if (capAlpha < 0.03) continue;
-        ctx.globalAlpha = capAlpha;
-        ctx.fillStyle = pal.top;
+        qAlpha = ((capAlpha * 50 + 0.5) | 0) * 0.02;
+        if (qAlpha !== lastAlpha) {{ ctx.globalAlpha = qAlpha; lastAlpha = qAlpha; }}
+        fill = pal.top;
+        if (fill !== lastFill) {{ ctx.fillStyle = fill; lastFill = fill; }}
         ctx.fillRect(tx + off, ty + off, sz, sz);
         continue;
       }}
 
       if (u < 0.72) {{
         var f = (u - 0.28) / 0.44;
-        var veilAlpha = f < 0.22 ? (f / 0.22) : (f > 0.78 ? ((1 - f) / 0.22) : 1);
+        var veilAlpha = f < 0.14 ? (f / 0.14) : (f > 0.86 ? ((1 - f) / 0.14) : 1);
         if (veilAlpha > 0.02) {{
-          ctx.globalAlpha = veilAlpha;
-          ctx.fillStyle = flatBg;
+          qAlpha = veilAlpha >= 1 ? 1 : ((veilAlpha * 50 + 0.5) | 0) * 0.02;
+          if (qAlpha !== lastAlpha) {{ ctx.globalAlpha = qAlpha; lastAlpha = qAlpha; }}
+          if (flatBg !== lastFill) {{ ctx.fillStyle = flatBg; lastFill = flatBg; }}
           ctx.fillRect(tx, ty, tile, tile);
         }}
         var angle = f * Math.PI;
@@ -4335,8 +4777,9 @@ html[data-style="pixel"] .lightbox.open img {{
           fx = Math.round(cxMid - fw * 0.5);
           fy = ty + gap;
         }}
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = f >= 0.5 ? pal.back : pal.top;
+        if (lastAlpha !== 1) {{ ctx.globalAlpha = 1; lastAlpha = 1; }}
+        fill = f >= 0.5 ? pal.back : pal.top;
+        if (fill !== lastFill) {{ ctx.fillStyle = fill; lastFill = fill; }}
         ctx.fillRect(fx, fy, fw, fh);
         continue;
       }}
@@ -4344,11 +4787,14 @@ html[data-style="pixel"] .lightbox.open img {{
       var r = (u - 0.72) / 0.28;
       var normS = t.dist / safeR;
       if (normS > 1) normS = 1;
-      var targetTrail = Math.pow(normS, 1.28) * 0.78 * t.trailWeight * envFade;
+      var setBoost = armGlow > 0 ? Math.max(0.75, 1 + armGlow * spiralVal * Math.max(0, 1 - Math.max(0, u - 0.85) / 0.20)) : 1;
+      var targetTrail = Math.min(0.92, (normS * (0.72 + 0.28 * normS)) * 0.78 * t.trailWeight * setBoost * envFade);
       var settleAlpha = (1 - r) * 1.0 + r * targetTrail;
       if (settleAlpha < 0.03) continue;
-      ctx.globalAlpha = settleAlpha;
-      ctx.fillStyle = pal.back;
+      qAlpha = ((settleAlpha * 50 + 0.5) | 0) * 0.02;
+      if (qAlpha !== lastAlpha) {{ ctx.globalAlpha = qAlpha; lastAlpha = qAlpha; }}
+      fill = pal.back;
+      if (fill !== lastFill) {{ ctx.fillStyle = fill; lastFill = fill; }}
       ctx.fillRect(tx + gap, ty + gap, inner, inner);
     }}
     ctx.globalAlpha = 1;
@@ -4443,49 +4889,20 @@ html[data-style="pixel"] .lightbox.open img {{
     var easeCss = isRetract ? 'cubic-bezier(0.26, 0.08, 0.24, 1)' : 'cubic-bezier(0.28, 0.08, 0.24, 1)';
     if (typeof document.startViewTransition === 'function' && vtCanvas && vtCanvas.getContext) {{
       try {{
-        var grid = null;
-        var localCx = cx;
-        var localCy = cy;
-        var localAnchorX = anchorX;
-        var localAnchorY = anchorY;
         var rCtx = vtCanvas.getContext('2d');
-        var dpr = vw >= 900 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+        var dpr = 1;
+        if (vtCanvas.width !== vw) vtCanvas.width = vw;
+        if (vtCanvas.height !== vh) vtCanvas.height = vh;
+        rCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        var grid = getOrBuildReactorGrid(cx, cy, vw, vh, anchorX, anchorY, tileOverride);
+        randomizeReactorGrid(grid);
+        applyCouplingPalette(grid, isRetract);
+        prepareTrailCanvas(grid, targetDark, dpr);
+        drawReactorFrame(rCtx, grid, 0, targetDark, isRetract);
         var vt = document.startViewTransition(function () {{
           if (mySeq !== transitionSeq) return;
           applyDomFn(true);
           rootEl.setAttribute('data-vt-wave', 'on');
-          var cvRect = vtCanvas.getBoundingClientRect();
-          var cw = cvRect && cvRect.width > 0 ? Math.round(cvRect.width) : vw;
-          var ch = cvRect && cvRect.height > 0 ? Math.round(cvRect.height) : vh;
-          var cvLeft = cvRect ? cvRect.left : 0;
-          var cvTop = cvRect ? cvRect.top : 0;
-          var iconEl = styleToggleBtn ? styleToggleBtn.querySelector('.style-px-icon') : null;
-          if (iconEl && iconEl.getBoundingClientRect) {{
-            var ir = iconEl.getBoundingClientRect();
-            if (ir.width > 0 && ir.height > 0) {{
-              localCx = Number((ir.left + ir.width / 2 - cvLeft).toFixed(1));
-              localCy = Number((ir.top + ir.height / 2 - cvTop).toFixed(1));
-              localAnchorX = ir.left - cvLeft - 1;
-              localAnchorY = ir.top - cvTop - 1;
-            }} else {{
-              localCx = Number((cx - cvLeft).toFixed(1));
-              localCy = Number((cy - cvTop).toFixed(1));
-              localAnchorX = (typeof anchorX === 'number') ? (anchorX - cvLeft) : anchorX;
-              localAnchorY = (typeof anchorY === 'number') ? (anchorY - cvTop) : anchorY;
-            }}
-          }} else {{
-            localCx = Number((cx - cvLeft).toFixed(1));
-            localCy = Number((cy - cvTop).toFixed(1));
-            localAnchorX = (typeof anchorX === 'number') ? (anchorX - cvLeft) : anchorX;
-            localAnchorY = (typeof anchorY === 'number') ? (anchorY - cvTop) : anchorY;
-          }}
-          rootEl.style.setProperty('--vt-x', localCx + 'px');
-          rootEl.style.setProperty('--vt-y', localCy + 'px');
-          vtCanvas.width = Math.max(1, Math.round(cw * dpr));
-          vtCanvas.height = Math.max(1, Math.round(ch * dpr));
-          rCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          grid = getOrBuildReactorGrid(localCx, localCy, cw, ch, localAnchorX, localAnchorY, tileOverride);
-          drawReactorFrame(rCtx, grid, 0, targetDark, isRetract);
         }});
         if (mySeq !== transitionSeq) {{
           try {{ vt.skipTransition(); }} catch (e) {{}}
@@ -4496,21 +4913,10 @@ html[data-style="pixel"] .lightbox.open img {{
         if (vt.ready) {{
           vt.ready.then(function () {{
             if (mySeq !== transitionSeq || activeVt !== vt || !grid) return;
-            var endR = Math.ceil(grid.endR);
-            var keyframes = isRetract
-              ? [
-                  {{ clipPath: 'circle(' + endR + 'px at ' + localCx + 'px ' + localCy + 'px)', offset: 0 }},
-                  {{ clipPath: 'circle(0px at ' + localCx + 'px ' + localCy + 'px)', offset: 1 - grid.s0 }},
-                  {{ clipPath: 'circle(0px at ' + localCx + 'px ' + localCy + 'px)', offset: 1 }}
-                ]
-              : [
-                  {{ clipPath: 'circle(0px at ' + localCx + 'px ' + localCy + 'px)', offset: 0 }},
-                  {{ clipPath: 'circle(0px at ' + localCx + 'px ' + localCy + 'px)', offset: grid.s0 }},
-                  {{ clipPath: 'circle(' + endR + 'px at ' + localCx + 'px ' + localCy + 'px)', offset: 1 }}
-                ];
+            var rootKfs = buildRootClipKeyframes(grid, isRetract);
             var rootAnim;
             try {{
-              rootAnim = rootEl.animate(keyframes, {{
+              rootAnim = rootEl.animate(rootKfs, {{
                 duration: dur,
                 delay: 30,
                 easing: easeCss,
@@ -4523,6 +4929,24 @@ html[data-style="pixel"] .lightbox.open img {{
               return;
             }}
             activeRootAnim = rootAnim;
+            var iconEl = styleToggleBtn ? styleToggleBtn.querySelector('.style-px-icon') : null;
+            if (iconEl && typeof iconEl.animate === 'function') {{
+              var rotSign = isRetract ? -1 : 1;
+              var spinDip = vw >= 1600 ? 0.16 : 0.09;
+              var iconKfs = new Array(9);
+              for (var ik = 0; ik <= 8; ik++) {{
+                var f = ik / 8;
+                var deg = (rotSign * 720 * f).toFixed(1);
+                var sc = (1 - spinDip * Math.sin(Math.PI * f)).toFixed(4);
+                iconKfs[ik] = {{ transform: 'rotate(' + deg + 'deg) scale(' + sc + ')', offset: f }};
+              }}
+              activeIconAnim = iconEl.animate(iconKfs, {{
+                duration: dur,
+                delay: 30,
+                easing: easeCss,
+                fill: 'both'
+              }});
+            }}
             var lastS = -1;
             var step = function () {{
               if (mySeq !== transitionSeq || activeVt !== vt) return;
@@ -4562,10 +4986,13 @@ html[data-style="pixel"] .lightbox.open img {{
 
     if (vtCanvas && vtCanvas.getContext) {{
       var fCtx = vtCanvas.getContext('2d');
-      var fDpr = vw >= 900 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
-      vtCanvas.width = Math.max(1, Math.round(vw * fDpr));
-      vtCanvas.height = Math.max(1, Math.round(vh * fDpr));
+      var fDpr = 1;
+      if (vtCanvas.width !== vw) vtCanvas.width = vw;
+      if (vtCanvas.height !== vh) vtCanvas.height = vh;
       var fGrid = getOrBuildReactorGrid(cx, cy, vw, vh, anchorX, anchorY, tileOverride);
+      randomizeReactorGrid(fGrid);
+      applyCouplingPalette(fGrid, isRetract);
+      prepareTrailCanvas(fGrid, targetDark, fDpr);
       rootEl.setAttribute('data-vt-wave', 'fallback');
       var fDur = isRetract ? 1450 : 1550;
       var swapAt = isRetract ? 0.56 : 0.44;
@@ -4581,6 +5008,7 @@ html[data-style="pixel"] .lightbox.open img {{
           flashThemeTransition();
           applyDomFn(false);
         }}
+        syncStyleIconSpin(eased, isRetract);
         fCtx.setTransform(fDpr, 0, 0, fDpr, 0, 0);
         drawReactorFrame(fCtx, fGrid, eased, targetDark, isRetract);
         if (rawT < 1) {{
@@ -4605,6 +5033,8 @@ html[data-style="pixel"] .lightbox.open img {{
 
     function launch() {{
       if (mySeq !== transitionSeq) return;
+      if (typeof cancelJumpSnap === 'function') cancelJumpSnap();
+      else rootEl.classList.remove('cv-jumping');
       if (typeof needsTransitionFn === 'function' && !needsTransitionFn()) {{
         reconcileLogicalDom();
         return;
@@ -4809,8 +5239,8 @@ html[data-style="pixel"] .lightbox.open img {{
       originEl || styleToggleBtn,
       logicalDark,
       function () {{ return getStyle() !== logicalStyle; }},
-      function () {{
-        applyStyleDomSync(logicalStyle);
+      function (usedVt) {{
+        applyStyleDomSync(logicalStyle, !!usedVt);
         applyThemeDomSync(logicalDark, false);
       }}
     );
@@ -4821,6 +5251,15 @@ html[data-style="pixel"] .lightbox.open img {{
       triggerHaptic(10, styleToggleBtn);
       setPageStyle(logicalStyle === 'pixel' ? 'mira' : 'pixel', styleToggleBtn);
     }});
+    styleToggleBtn.addEventListener('pointerenter', prewarmStyleTransition, {{ passive: true }});
+  }}
+  if (!prewarmScheduled && !prefersReduced) {{
+    prewarmScheduled = true;
+    if (typeof window.requestIdleCallback === 'function') {{
+      window.requestIdleCallback(prewarmStyleTransition, {{ timeout: 1200 }});
+    }} else {{
+      window.setTimeout(prewarmStyleTransition, 650);
+    }}
   }}
   syncPixelImages();
 
@@ -4855,7 +5294,7 @@ html[data-style="pixel"] .lightbox.open img {{
       function () {{ return isDark() !== logicalDark; }},
       function (usedVt) {{
         applyThemeDomSync(logicalDark, !usedVt);
-        applyStyleDomSync(logicalStyle);
+        applyStyleDomSync(logicalStyle, !!usedVt);
       }}
     );
   }}
@@ -5001,7 +5440,11 @@ html[data-style="pixel"] .lightbox.open img {{
       var rel = revealEls[ri];
       if (rel.getAttribute('data-reveal') === 'pending') {{
         if (rel.getBoundingClientRect().top <= cutoff) {{
-          rel.setAttribute('data-reveal', 'done');
+          if (upToEl) {{
+            rel.removeAttribute('data-reveal');
+          }} else {{
+            rel.setAttribute('data-reveal', 'done');
+          }}
           if (revealObserver) revealObserver.unobserve(rel);
         }}
       }}
@@ -5037,15 +5480,82 @@ html[data-style="pixel"] .lightbox.open img {{
     }}, ms);
   }}
 
+  var jumpSnapTimer = null;
+  var jumpEndHandler = null;
+  var jumpRaf = 0;
+  function clearJumpWatchers() {{
+    if (jumpSnapTimer) {{
+      clearTimeout(jumpSnapTimer);
+      jumpSnapTimer = null;
+    }}
+    if (jumpEndHandler) {{
+      window.removeEventListener('scrollend', jumpEndHandler);
+      jumpEndHandler = null;
+    }}
+    if (jumpRaf) {{
+      window.cancelAnimationFrame(jumpRaf);
+      jumpRaf = 0;
+    }}
+  }}
+  function cancelJumpSnap() {{
+    clearJumpWatchers();
+    document.documentElement.classList.remove('cv-jumping');
+  }}
+  function stabilizeJump(targetEl) {{
+    clearJumpWatchers();
+    if (!targetEl || !targetEl.getBoundingClientRect) {{
+      document.documentElement.classList.remove('cv-jumping');
+      return;
+    }}
+    var frames = 0;
+    var stableFrames = 0;
+    function step() {{
+      jumpRaf = 0;
+      frames++;
+      var top = targetEl.getBoundingClientRect().top;
+      if (Math.abs(top - 76) > 2 && targetEl.scrollIntoView) {{
+        var prevY = window.scrollY || document.documentElement.scrollTop || 0;
+        targetEl.scrollIntoView({{ behavior: 'instant', block: 'start' }});
+        var nextY = window.scrollY || document.documentElement.scrollTop || 0;
+        if (Math.abs(nextY - prevY) < 1) {{
+          stableFrames++;
+        }} else {{
+          stableFrames = 0;
+        }}
+      }} else {{
+        stableFrames++;
+      }}
+      if (stableFrames >= 3 || frames >= 18) {{
+        document.documentElement.classList.remove('cv-jumping');
+        return;
+      }}
+      jumpRaf = window.requestAnimationFrame(step);
+    }}
+    jumpRaf = window.requestAnimationFrame(step);
+  }}
+  window.addEventListener('wheel', cancelJumpSnap, {{ passive: true }});
+  window.addEventListener('touchstart', cancelJumpSnap, {{ passive: true }});
+
   function scrollToTurnId(targetId) {{
     if (!targetId) return;
     var el = document.getElementById(targetId);
     if (el) {{
+      cancelJumpSnap();
+      document.documentElement.classList.add('cv-jumping');
       flushVisibleReveals(el);
+      var dist = Math.abs(el.getBoundingClientRect().top - 76);
+      var useInstant = prefersReduced || dist > (window.innerHeight || 800) * 2.5;
       if (el.scrollIntoView) {{
-        el.scrollIntoView({{ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' }});
+        el.scrollIntoView({{ behavior: useInstant ? 'instant' : 'smooth', block: 'start' }});
       }}
       triggerPulseClass(el, 'just-jumped', 950);
+      if (useInstant) {{
+        stabilizeJump(el);
+      }} else {{
+        jumpEndHandler = function () {{ stabilizeJump(el); }};
+        window.addEventListener('scrollend', jumpEndHandler, {{ once: true }});
+        jumpSnapTimer = setTimeout(function () {{ stabilizeJump(el); }}, 1200);
+      }}
     }}
   }}
 
@@ -5169,9 +5679,11 @@ html[data-style="pixel"] .lightbox.open img {{
     topbar.setAttribute('data-scrolled', y > 24 ? 'true' : 'false');
     var docH = document.documentElement.scrollHeight - window.innerHeight;
     var pct = docH > 0 ? Math.min(1, Math.max(0, y / docH)) : 0;
+    lastReadPct = pct;
     progressBar.style.setProperty('--read-pct', pct.toFixed(4));
     progressBar.style.transform = 'scaleX(' + pct.toFixed(4) + ')';
     var trackW = (progressBar.parentElement && progressBar.parentElement.clientWidth) || window.innerWidth || 0;
+    lastTrackW = trackW;
     var totalCells = Math.max(1, Math.ceil(trackW / 8));
     var litCells = pct <= 0.001 ? 0 : (pct >= 0.995 ? totalCells : Math.max(1, Math.round(pct * totalCells)));
     var pxWidth = litCells > 0 ? Math.min(trackW, litCells * 8 - 2) : 0;
