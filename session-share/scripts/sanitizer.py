@@ -17,7 +17,18 @@ _ORCA_WRAPPER_BLOCK_RE = re.compile(
     r"^\s*\[Orca:[^\]]*\]\s*\r?\n<<<[\s\S]*?>>>\s*(?:\r?\n)*",
     re.MULTILINE,
 )
+_ORCA_WRAPPER_NESTED_BLOCK_RE = re.compile(
+    r"^\s*\[Orca:[^\]]*\r?\n<<<[\s\S]*?>>>[\s\S]*?\]\s*(?:\r?\n)*",
+)
 _ORCA_WRAPPER_LINE_RE = re.compile(r"^\s*\[Orca:[^\r\n]+\]\s*(?:\r?\n)*")
+_ORCA_FIRST_RUN_BLOCK_RE = re.compile(
+    r"^\s*##\s+First\s+run\s*\r?\n[\s\S]*?Explain a feature when it comes up\.\s*(?:\r?\n)*",
+    re.IGNORECASE,
+)
+_ORCA_CREATED_TRIGGER_RE = re.compile(
+    r"^\s*Orca:\s*you were just created\.[\s\S]*$",
+    re.IGNORECASE,
+)
 _ORCA_MEMORY_BLOCK_RE = re.compile(
     r"^\s*\[Your MEMORY\.md [^\]]+\]\s*(?:\r?\n)*(?:(?:(?:Added|Removed|Changed|Updated):\s*\r?\n)?<<<[\s\S]*?>>>\s*(?:\r?\n)*)*",
 )
@@ -33,7 +44,10 @@ _ORCA_TAB_META_RE = re.compile(
     r"^(?:orcaTabId|tabKind|orcaSessionId):\s*[^\r\n]+\s*(?:\r?\n)*",
     re.IGNORECASE,
 )
-_ORCA_INTERNAL_MAIL_RE = re.compile(r"^\s*(?:─{3,}|-{3,})\s*From:\s*ORCA:", re.IGNORECASE)
+_ORCA_INTERNAL_MAIL_RE = re.compile(
+    r"^\s*(?:─{3,}|-{3,})\s*From:\s*(?:ORCA:|ORCA_SESSION_ID:|STRUCTWORKER_|BOT:|DISPATCH:)",
+    re.IGNORECASE,
+)
 _USER_REQ_OPEN_RE = re.compile(r"^\s*<USER_REQUEST>\s*(?:\r?\n)*")
 _USER_REQ_CLOSE_RE = re.compile(r"(?:\r?\n)*\s*</USER_REQUEST>\s*$")
 _LEADING_IMAGE_TAG_RE = re.compile(r"^(?:\[Image #\d+\]\s*)+")
@@ -124,7 +138,10 @@ def strip_orca_wrappers(text: str, report: RedactionReport) -> str:
         changed = False
         for pat in (
             _ORCA_WRAPPER_BLOCK_RE,
+            _ORCA_WRAPPER_NESTED_BLOCK_RE,
             _ORCA_WRAPPER_LINE_RE,
+            _ORCA_FIRST_RUN_BLOCK_RE,
+            _ORCA_CREATED_TRIGGER_RE,
             _ORCA_SOUL_BLOCK_RE,
             _ORCA_SOUL_LINE_RE,
             _ORCA_MEMORY_BLOCK_RE,
@@ -315,11 +332,31 @@ def sanitize_session(
     if strip_last_turn:
         items = _strip_trailing_share_turn(items, report)
 
+    silent_no_reply_user_indices: set[int] = set()
+    if mode != "full":
+        u_idxs = [i for i, it in enumerate(items) if it.kind == "message" and it.role == "user"]
+        for pos, ui in enumerate(u_idxs):
+            nxt_ui = u_idxs[pos + 1] if pos + 1 < len(u_idxs) else len(items)
+            assts = [
+                it
+                for it in items[ui + 1 : nxt_ui]
+                if it.kind == "message"
+                and it.role == "assistant"
+                and (it.text.strip() or it.images or it.visuals)
+            ]
+            if assts and all(
+                a.text.strip() == "NO_REPLY" and not a.images and not a.visuals for a in assts
+            ):
+                silent_no_reply_user_indices.add(ui)
+
     cleaned_items: list[ChatItem] = []
     used_asset_ids: set[str] = set()
     used_visual_ids: set[str] = set()
 
-    for item in items:
+    for idx, item in enumerate(items):
+        if idx in silent_no_reply_user_indices:
+            report.stripped_system_wrappers += 1
+            continue
         if not _should_keep_item(item, mode):
             continue
 

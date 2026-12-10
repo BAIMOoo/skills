@@ -543,8 +543,15 @@ def markdown_to_html(text: str, visuals_by_id: dict[str, VisualRef] | None = Non
                         break
                     body_rows.append(_split_table_row(lines[i]))
                     i += 1
+                def _th_cls(raw_h: str) -> str:
+                    plain_h = re.sub(r"[`*_~]", "", raw_h).strip()
+                    # Short headers (<= 6 CJK chars or <= 12 ASCII chars) stay single-line;
+                    # longer headers wrap cleanly with balanced lines instead of stretching columns.
+                    visual_len = sum(2 if ord(ch) > 127 else 1 for ch in plain_h)
+                    return ' class="th-short"' if visual_len <= 12 else ""
+
                 ths = "".join(
-                    f'<th style="text-align:{aligns[idx] if idx < len(aligns) else "left"}">'
+                    f'<th{_th_cls(h)} style="text-align:{aligns[idx] if idx < len(aligns) else "left"}">'
                     f"{_format_inline(h)}</th>"
                     for idx, h in enumerate(headers)
                 )
@@ -1818,9 +1825,14 @@ html.dark .theme-coin-btn.is-pressed .theme-coin-rotor {{
 
 /* Symmetrical centered single reading column */
 .page-shell {{
-  max-width: 760px;
+  max-width: 1000px;
   margin: 0 auto;
   padding: 20px 24px 96px;
+}}
+@media (min-width: 1024px) {{
+  .page-shell {{
+    max-width: min(1000px, calc(100vw - 168px));
+  }}
 }}
 .main-col {{ min-width: 0; }}
 
@@ -1907,7 +1919,7 @@ html.cv-jumping {{
   scroll-margin-top: 76px;
 }}
 .msg-user-card {{
-  max-width: min(640px, 90%);
+  max-width: min(760px, 88%);
   background: var(--user-bubble-bg);
   border: 1px solid var(--user-bubble-border);
   border-radius: 16px;
@@ -1946,11 +1958,10 @@ html.cv-jumping {{
 }}
 .asst-provider, .turn-time {{ color: var(--muted-fg); }}
 
-/* Editorial prose: strict 3-size scale and <= 65ch text measure */
+/* Editorial prose aligned cleanly with full reading column */
 .md-prose > :first-child {{ margin-top: 0; }}
 .md-prose > :last-child {{ margin-bottom: 0; }}
 .md-prose p, .md-prose ul, .md-prose ol, .md-prose blockquote {{
-  max-width: 65ch;
   font-size: var(--text-body);
   line-height: 1.72;
 }}
@@ -2090,6 +2101,7 @@ html.cv-jumping {{
 .table-wrap {{
   margin: 14px 0 18px;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -2101,20 +2113,37 @@ html.cv-jumping {{
   font-variant-numeric: tabular-nums;
 }}
 .table-wrap th {{
-  padding: 10px 14px;
-  font-size: var(--text-sm);
+  padding: 8px 11px;
+  font-size: 0.78125rem;
   font-weight: 600;
+  line-height: 1.38;
   color: var(--muted-fg);
   background: var(--surface-subtle);
   border-bottom: 1px solid var(--border);
-  white-space: nowrap;
+  vertical-align: bottom;
+  white-space: normal;
+  text-wrap: balance;
 }}
-.table-wrap th code {{ font-size: var(--text-sm); }}
+.table-wrap th.th-short {{ white-space: nowrap; }}
+.table-wrap th code,
+.table-wrap td code {{
+  font-size: 0.9em;
+  padding: 1px 4px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}}
 .table-wrap td {{
-  padding: 10px 14px;
-  font-size: var(--text-body);
+  padding: 8px 11px;
+  font-size: 0.84375rem;
+  line-height: 1.55;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
+  overflow-wrap: break-word;
+  word-break: normal;
+}}
+.table-wrap tbody tr:hover td {{
+  background: color-mix(in srgb, var(--surface-subtle) 65%, transparent);
 }}
 .table-wrap tbody tr:last-child td {{ border-bottom: 0; }}
 
@@ -3086,6 +3115,19 @@ html[data-style="pixel"] .act-pre {{
 }}
 html[data-style="pixel"] .md-prose code {{
   padding: 2px 6px;
+}}
+html[data-style="pixel"] .table-wrap th {{
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}}
+html[data-style="pixel"] .table-wrap td {{
+  font-size: 0.875rem;
+  line-height: 1.6;
+}}
+html[data-style="pixel"] .table-wrap th code,
+html[data-style="pixel"] .table-wrap td code {{
+  font-size: 0.8125rem;
+  padding: 1px 5px;
 }}
 html[data-style="pixel"] .md-prose h1,
 html[data-style="pixel"] .md-prose h2,
