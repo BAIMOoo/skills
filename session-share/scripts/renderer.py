@@ -6,6 +6,7 @@ import html
 import json
 import re
 import shutil
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -697,6 +698,32 @@ def _render_question_card(item: ChatItem) -> str:
     return f'<div class="question-card"><div class="q-badge">交互确认</div>{"".join(parts)}</div>'
 
 
+def _codex_activity(items: list[ChatItem], images: list[AssetRef], mode: str) -> str:
+    """Summarize recorded UI events without interpolating commands, results or tool arguments."""
+    counts = Counter(it.meta["name"] for it in items if it.kind == "tool-call")
+    if not counts:
+        return ""
+    counts.pop("查看图像", None)
+    steps = " · ".join(f"{_esc(k)} {v} 次" for k, v in counts.items())
+    if not steps and not images and mode == "standard":
+        return ""
+    details = ""
+    if mode == "full":
+        for item in items:
+            if item.kind == "tool-call":
+                time = _format_ts(item.observed_at)
+                details += f'<li>{_esc(time)}　{_esc(item.meta["name"])}　{_esc(item.meta["status"])}</li>'
+        steps = f'<details><summary>{steps or "查看图像"}</summary><ol>{details}</ol></details>'
+    gallery = ""
+    if images:
+        gallery = (
+            '<div class="codex-pics"><button type="button" class="codex-toggle" aria-expanded="false">'
+            f'已查看 {len(images)} 张图像<span>展开全部</span></button>'
+            f'{_render_image_gallery(images)}</div>'
+        )
+    return f'<section class="codex-log">{steps}{gallery}</section>'
+
+
 def _render_activity_group(items: list[ChatItem]) -> str:
     if not items:
         return ""
@@ -849,7 +876,10 @@ def render_bundle(
     for asset in doc.assets:
         target = dest / asset.rel_path
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(asset.source_path, target)
+        if asset.data is not None:
+            target.write_bytes(asset.data)
+        else:
+            shutil.copy2(asset.source_path, target)
 
     # Copy and patch visual HTML files
     visuals_by_id = {v.visual_id: v for v in doc.visuals}
@@ -864,10 +894,25 @@ def render_bundle(
     toc_records: list[dict[str, Any]] = []
     activity_buf: list[ChatItem] = []
     user_turn_idx = 0
+    # Group the images once per question, even when progress messages split the activity.
+    process_images: dict[int, list[AssetRef]] = {}
+    if doc.host == "codex":
+        turn = 0
+        for item in doc.items:
+            if item.kind == "message" and item.role == "user":
+                turn += 1
+            elif item.kind == "tool-call" and item.images:
+                process_images.setdefault(turn, []).extend(item.images)
 
     def _flush_activity() -> None:
         if activity_buf:
-            stream_parts.append(_render_activity_group(activity_buf))
+            if doc.host == "codex":
+                pics = process_images.pop(user_turn_idx, [])
+                if toc_records:
+                    toc_records[-1]["img_count"] += len(pics)
+                stream_parts.append(_codex_activity(activity_buf, pics, mode))
+            else:
+                stream_parts.append(_render_activity_group(activity_buf))
             activity_buf.clear()
 
     for it in doc.items:
@@ -901,6 +946,10 @@ def render_bundle(
             )
             body_html = markdown_to_html(it.text, visuals_by_id) if it.text.strip() else ""
             gallery_html = _render_image_gallery(it.images)
+            if doc.host == "codex" and mode != "clean" and it.meta.get("duration_ms"):
+                minutes, seconds = divmod(max(0, int(it.meta["duration_ms"])) // 1000, 60)
+                elapsed = (f"{minutes} 分钟 " if minutes else "") + f"{seconds} 秒"
+                ts_str = f"{ts_str} · 用时 {elapsed}"
             ts_outside = f'<div class="msg-user-time">{_esc(ts_str)}</div>' if ts_str else ""
             prose_block = f'<div class="md-prose user-prose">{body_html}</div>' if body_html else ""
             stream_parts.append(
@@ -916,6 +965,8 @@ def render_bundle(
 
         if it.kind == "message" and it.role == "assistant":
             _flush_activity()
+            inline = int(it.meta.get("inline", 0)) if doc.host == "codex" else 0
+            attachments = it.images[:-inline] if inline else it.images
             if toc_records:
                 rec = toc_records[-1]
                 plain_reply = _strip_markdown_plain(it.text)
@@ -923,13 +974,13 @@ def render_bundle(
                     rec["excerpt_parts"].append(plain_reply)
                 vis_cnt, inline_img_cnt, has_code = _extract_turn_signals(it.text)
                 rec["vis_count"] += vis_cnt
-                rec["img_count"] += len(it.images) + inline_img_cnt
+                rec["img_count"] += len(attachments) + inline_img_cnt
                 rec["has_code"] = rec["has_code"] or has_code
                 if not rec["ts"]:
                     rec["ts"] = _format_ts(it.observed_at)
 
             body_html = markdown_to_html(it.text, visuals_by_id) if it.text.strip() else ""
-            gallery_html = _render_image_gallery(it.images)
+            gallery_html = _render_image_gallery(attachments)
             ts_str = _format_ts(it.observed_at)
             ts_span = f'<span class="turn-time">· {_esc(ts_str)}</span>' if ts_str else ""
             asst_head = (
@@ -1022,6 +1073,9 @@ def render_bundle(
 
     provider_label = doc.provider.capitalize() if doc.provider else app_name
     mode_label = {"clean": "纯净对话", "standard": "含思考与工具摘要", "full": "完整详情"}.get(mode, mode)
+    if doc.host == "codex":
+        provider_label = "OpenAI"
+        mode_label = {"clean": "纯净对话", "standard": "操作摘要与过程图", "full": "操作时间线与过程图"}[mode]
     updated_str = _format_ts(doc.updated_at or doc.created_at)
 
     tail_parts = [f"{user_turn_idx} 轮对话"]
@@ -2173,6 +2227,30 @@ html.cv-jumping {{
   font-weight: 500;
   color: var(--accent);
 }}
+
+/* Codex's process gallery uses the same lightbox and theme as message images. */
+.codex-log {{
+  color: var(--muted-fg); font-size: var(--text-sm); line-height: 1.7;
+  min-width: 0; margin: -10px 0 0; font-variant-numeric: tabular-nums;
+}}
+.codex-log summary {{ cursor: pointer; }}
+.codex-log ol {{ max-height: 15rem; overflow: auto; }}
+.codex-log .codex-toggle {{
+  cursor: pointer; width: 100%; display: flex; justify-content: space-between;
+  padding: 10px 0 4px; background: none; color: inherit; border: 0; font: inherit;
+}}
+.codex-toggle span {{ color: var(--accent); }}
+.codex-pics .img-grid {{
+  display: grid; gap: 8px; margin: 0; padding: 4px 1px 8px;
+  grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: clamp(108px,17%,152px);
+  overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent;
+}}
+.codex-pics .img-grid .img-tile img {{ width: 100%; height: 100%; object-fit: cover; }}
+.codex-pics .img-grid .img-tile {{ aspect-ratio: 1.5; width: 100%; border-radius: 8px; }}
+.codex-pics .codex-toggle[aria-expanded="true"] + .img-grid {{
+  grid-auto-flow: row; grid-template-columns: repeat(auto-fit,minmax(min(156px,46%),1fr));
+}}
+.codex-pics .codex-toggle[aria-expanded="true"] + .img-grid .img-tile img {{ object-fit: contain; }}
 
 /* Images: tight natural aspect ratio, zero white sidebars */
 .img-grid {{
@@ -5928,6 +6006,14 @@ html[data-style="pixel"] .lightbox.open img {{
   var lbCounter = document.getElementById('lightbox-counter');
   var lbPrev = document.getElementById('lightbox-prev');
   var lbNext = document.getElementById('lightbox-next');
+  document.querySelectorAll('.codex-toggle').forEach(function (button) {{
+    button.addEventListener('click', function () {{
+      var expanded = button.getAttribute('aria-expanded') !== 'true';
+      button.setAttribute('aria-expanded', String(expanded));
+      button.querySelector('span').textContent = expanded ? '收起图集' : '展开全部';
+      button.nextElementSibling.scrollLeft = 0;
+    }});
+  }});
   var galleryItems = [];
   var galleryNodes = document.querySelectorAll('[data-lightbox-src], img.inline-img');
   for (var gi = 0; gi < galleryNodes.length; gi++) {{

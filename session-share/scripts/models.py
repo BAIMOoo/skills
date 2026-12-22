@@ -17,6 +17,7 @@ class AssetRef:
     media_type: str = "image/png"
     byte_size: int = 0
     exists: bool = True
+    data: bytes | None = field(default=None, repr=False)
 
 
 @dataclass
@@ -63,12 +64,12 @@ class SessionSummary:
     message_count: int = 0
     workspace_id: str = ""
     branch: str = ""
-    host: str = "orca"  # "orca" | "t3"
+    host: str = "orca"  # "orca" | "t3" | "codex"
 
 
 @dataclass
 class SessionDocument:
-    """Normalized Orca or T3 Code session ready for sanitization and rendering."""
+    """Normalized session ready for sanitization and rendering."""
 
     session_id: str
     provider: str
@@ -78,7 +79,7 @@ class SessionDocument:
     updated_at: int = 0
     workspace_id: str = ""
     branch: str = ""
-    host: str = "orca"  # "orca" | "t3"
+    host: str = "orca"  # "orca" | "t3" | "codex"
     app: str = "Orca"  # app name shown on the page ("Orca" | "T3 Code")
     items: list[ChatItem] = field(default_factory=list)
     assets: list[AssetRef] = field(default_factory=list)

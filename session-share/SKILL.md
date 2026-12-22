@@ -1,11 +1,11 @@
 ---
 name: session-share
-description: Share Orca or T3 Code conversations, whole or a chosen range of turns, as self-contained redacted web pages. Use when the user asks to share or export this session or a past one (to HTML or a public link), share only part of it (from one question to another, or just today's turns), preview before publishing, or update, list, or revoke a shared link.
+description: Share Codex, Orca or T3 Code conversations, whole or a chosen range of turns, as self-contained redacted web pages. Use when the user asks to share or export this session or a past one (to HTML or a public link), share only part of it (from one question to another, or just today's turns), preview before publishing, or update, list, or revoke a shared link.
 ---
 
 # Session Share
 
-Export an Orca session or a T3 Code thread to a self-contained static HTML bundle (`index.html`, `./assets/`, `./visuals/`) with secret/path redaction, image lightbox, and table of contents, then publish, update, or revoke it via the configured publisher.
+Export a Codex, Orca or T3 Code session to a self-contained static HTML bundle (`index.html`, `./assets/`, `./visuals/`) with secret/path redaction, image lightbox, and table of contents, then publish, update, or revoke it via the configured publisher.
 
 A share covers a **range** of turns. A turn is one user question plus everything up to the next question.
 
@@ -21,9 +21,10 @@ If `~/.orca/session-share.json` does not exist yet, read [references/publishers.
 ## Workflow
 
 1. **Locate the session**
-   - "This session" → `--session current`: inside T3 Code, the thread you run in; inside Orca, the active conversation. `current` leaves out the trailing request to share (pass `--keep-last-turn` to keep it).
-   - Another conversation → `list --search '<keyword>' --json` lists Orca sessions and T3 Code threads together (`host` field). Confirm the match with the user, then pass its `sessionId` or the 8-character ID `list` prints.
-   - Paired remote Orca hosts resolve automatically when `remoteSources` is configured in `~/.orca/session-share.json` (`--source <host-name>` forces one; T3 Code threads are always read locally).
+   - "This session" → `--session current`: in Codex or T3 Code this selects the running thread. In Orca it selects the active conversation. `current` leaves out the trailing request to share (pass `--keep-last-turn` to keep it).
+   - Another conversation → `list --search '<keyword>' --json` lists local Codex, Orca and T3 Code conversations together (`host` field). Confirm the match with the user, then pass its `sessionId` or the 8-character ID `list` prints.
+   - Paired remote Orca hosts resolve automatically when `remoteSources` is configured in `~/.orca/session-share.json` (`--source <host-name>` forces one; Codex and T3 Code threads are local only).
+   - For Codex, use `--host codex` to disambiguate. See [Codex sessions](references/codex.md) for discovery, media handling and troubleshooting.
    - When a T3 Code thread fails to load or looks wrong, read [references/t3-code.md](references/t3-code.md).
 2. **Pin the range.** `publish` exports nothing until it has one; it answers `needsRange: true` instead.
    - Pass the user's own words as anchors: "从帮我设计限流器到修复XXX这段" → `--from "帮我设计限流器" --to "修复XXX"`. An anchor is words from that turn's question (or answer), a turn number (`3`; `-1` is the last), `first`, or `last`. Matching tolerates rewording and filler such as 从 / 到 / 开始 / 这段.
@@ -33,11 +34,13 @@ If `~/.orca/session-share.json` does not exist yet, read [references/publishers.
    - The user described a turn instead of quoting it ("the null-pointer bug") → run `turns --json` (or `turns --search '<words>' --json`), pick the turn numbers yourself, and pass numbers.
    - The range is pinned when the `range.fromQuestion` and `range.toQuestion` the CLI echoes are the turns the user meant. Turns you picked yourself get the user's confirmation before `publish`.
 3. **Choose detail mode & visual style**
-   - Default mode: `clean` (user prompts, assistant replies, resolved questions, images, inline `::orca-visual` cards).
-   - Pass `--mode standard` when the user wants collapsible thinking and tool-call summaries, or `--mode full` to include diffs and full tool outputs.
+   - For Codex, use `--mode standard` to preserve visible progress, activity summaries and expandable process images. Use `clean` for messages and their attachments alone. Codex `full` adds a timeline of typed actions. All three exclude private reasoning, raw commands and raw tool text.
+   - For Orca and T3 Code, the default mode is `clean` (user prompts, assistant replies, resolved questions, images, inline `::orca-visual` cards).
+   - For Orca and T3 Code, `--mode standard` adds tool summaries. Use `--mode full` for requested diffs and tool outputs.
    - Pass `--since-clear` if the user only wants turns after the latest context clear.
    - Default skin: `mira` (modern editorial style). Pass `--style pixel` for the full pixel-art mode (per-page subsetted SIL OFL Fusion Pixel 12px CJK/Latin/mono bitmap fonts, pixel chrome/cursors/scrollbars, and canvas-pixelated thumbnails with HD lightbox); readers can also toggle Modern ↔ Pixel live with the fine Mira pixel wave transition in the topbar or open any link with `?style=pixel` or `?style=mira`.
 4. **Preview first or publish directly**
+   - Images can contain sensitive information. Text redaction does not cover image content. Before publishing a Codex process gallery, check the chosen range and images locally. Only publish or update when the user has authorized it.
    - If the user asks to inspect before uploading (or no remote publisher is configured), run `preview --session <target> <range flags> --mode <mode> --json` and report the local `indexPath`, the range, item stats, and redaction counts.
    - Otherwise run `publish --session <target> <range flags> --mode <mode> --json` and report:
      - the returned public `url` and `slug`,

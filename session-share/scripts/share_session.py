@@ -18,6 +18,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from codex_reader import has_session as has_codex_session, list_codex_sessions, load_codex_session  # noqa: E402
 from home_renderer import (  # noqa: E402
     diagnose_cjk_pixel_font_warnings,
     render_homepage_bundle,
@@ -51,7 +52,7 @@ from turn_range import build_turns, find_turns, slice_session, turn_row  # noqa:
 DEFAULT_CONFIG_PATH = Path.home() / ".orca" / "session-share.json"
 DEFAULT_LEDGER_PATH = Path.home() / ".orca" / "session-share-ledger.json"
 DEFAULT_PREVIEW_DIR = Path.home() / ".orca" / "session-share-previews"
-VALID_HOSTS = ("auto", "orca", "t3")
+VALID_HOSTS = ("auto", "orca", "t3", "codex")
 _UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
 
 
@@ -105,6 +106,8 @@ def _host_choice(host: str | None, source: str | None) -> str:
     choice = (host or "auto").strip().lower()
     if choice not in VALID_HOSTS:
         raise ValueError(f"Unknown host '{host}'. Choose from: {', '.join(VALID_HOSTS)}")
+    if choice == "codex" and _is_remote_source(source):
+        raise ValueError("Codex sessions are local. Use --source local.")
     if choice == "t3" and _is_remote_source(source):
         raise ValueError(
             "Remote sources hold Orca sessions; T3 Code threads are read from this machine. "
@@ -114,22 +117,26 @@ def _host_choice(host: str | None, source: str | None) -> str:
 
 
 def _resolve_host(host: str | None, session_target: str, t3_home: str | None, source: str | None = None) -> str:
-    """Pick the app that owns the session: an explicit --host; Orca for a remote
-    --source; else T3 Code when the agent runs inside it (or the ID is a T3
-    thread); else Orca."""
+    """Select explicit or local thread hosts before falling back to Orca."""
     choice = _host_choice(host, source)
     if choice != "auto":
         return choice
     if _is_remote_source(source):
         return "orca"
     if session_target == "current":
-        return "t3" if os.environ.get("T3CODE_THREAD_ID", "").strip() else "orca"
-    return "t3" if has_thread(session_target, t3_home) else "orca"
+        if os.environ.get("T3CODE_THREAD_ID", "").strip():
+            return "t3"
+        return "codex" if os.environ.get("CODEX_THREAD_ID", "").strip() else "orca"
+    if has_thread(session_target, t3_home):
+        return "t3"
+    return "codex" if has_codex_session(session_target) else "orca"
 
 
 def _running_inside(session_id: str) -> bool:
     """True when this command runs inside that conversation, so its newest turn
     is the request being handled right now."""
+    if os.environ.get("CODEX_THREAD_ID", "").strip() == session_id:
+        return True
     if os.environ.get("T3CODE_THREAD_ID", "").strip() == session_id:
         return True
     try:
@@ -161,6 +168,8 @@ def _load_local_doc(
     t3_home: str | None,
     since_clear: bool,
 ):
+    if host == "codex":
+        return load_codex_session(session_target, since_clear=since_clear)
     if host == "t3":
         return load_t3_session(session_target, t3_home)
     return load_session(session_target, user_data_dir, since_clear=since_clear)
@@ -179,12 +188,12 @@ def _run_on_source(
 ) -> tuple[Any, str]:
     """Run `local()` or `remote(key, cfg)` for the session; returns (result, source key).
 
-    T3 Code threads are always read locally (`_host_choice` refuses a remote
+    Codex and T3 Code threads are always read locally (`_host_choice` refuses a remote
     source for them). Orca sessions follow `--source`: 'local', a remoteSources
     key, or 'auto' (local first, then the paired host).
     """
     src = (source or "auto").strip()
-    if host == "t3":
+    if host in ("t3", "codex"):
         return local(), "local"
     if src == "local":
         return local(), "local"
@@ -254,8 +263,13 @@ def _export_local_bundle(
         title_override=title_override,
     )
     clean_doc, range_info = slice_session(clean_doc, range_spec)
+    if host == "codex" and not title_override:
+        # The original thread title can reveal a question outside the selected range.
+        clean_doc.title = range_info["summary"]["fromQuestion"] or "Codex"
     render_bundle(clean_doc, out_dir, mode=mode, style=style)
     stats = summarize_session_stats(clean_doc)
+    if host == "codex":
+        stats["processImages"] = sum(len(it.images) for it in clean_doc.items if it.kind == "tool-call")
     doc_meta = {
         "session_id": clean_doc.session_id,
         "provider": clean_doc.provider,
@@ -394,6 +408,7 @@ def _cmd_list(args: argparse.Namespace) -> int:
                 query=args.search,
                 include_cli_fallback=not args.no_cli_fallback,
             ),
+            "codex": lambda: list_codex_sessions(limit=args.limit, query=args.search),
             "t3": lambda: list_t3_threads(args.t3_home, limit=args.limit, query=args.search),
         }
         if host == "t3":
@@ -842,7 +857,7 @@ def _add_range_flags(sp: argparse.ArgumentParser) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Session Share: share Orca and T3 Code sessions as self-contained static HTML.")
+    p = argparse.ArgumentParser(description="Session Share: share Codex, Orca and T3 Code sessions as self-contained static HTML.")
     p.add_argument("--config", default=str(DEFAULT_CONFIG_PATH), help="Path to session-share.json")
     p.add_argument("--ledger", default=str(DEFAULT_LEDGER_PATH), help="Path to session-share-ledger.json")
     p.add_argument("--user-data-dir", default=None, help="Override Orca userData directory")
@@ -850,11 +865,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub = p.add_subparsers(dest="command", required=True)
 
-    sp_list = sub.add_parser("list", help="List recent Orca sessions and T3 Code threads")
+    sp_list = sub.add_parser("list", help="List recent Codex, Orca and T3 Code threads")
     sp_list.add_argument("--limit", type=int, default=20)
     sp_list.add_argument("--search", default=None)
     sp_list.add_argument("--source", default="local", help="'local' or remoteSources key/name")
-    sp_list.add_argument("--host", default="auto", help="'auto', 'orca', or 't3'")
+    sp_list.add_argument("--host", default="auto", help="'auto', 'orca', 'codex', or 't3'")
     sp_list.add_argument("--no-cli-fallback", action="store_true")
     sp_list.add_argument("--json", action="store_true")
     sp_list.set_defaults(func=_cmd_list)
@@ -862,7 +877,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp_turns = sub.add_parser("turns", help="List a session's question/answer turns to pick a range")
     sp_turns.add_argument("--session", default="current", help="'current' or session ID / prefix")
     sp_turns.add_argument("--source", default=None, help="'auto', 'local', or remoteSources key/name")
-    sp_turns.add_argument("--host", default="auto", help="'auto', 'orca', or 't3'")
+    sp_turns.add_argument("--host", default="auto", help="'auto', 'orca', 'codex', or 't3'")
     sp_turns.add_argument("--search", default=None, help="Rank turns by how well they match these words")
     sp_turns.add_argument("--keep-last-turn", action="store_true", help="Keep trailing user trigger turn")
     sp_turns.add_argument("--since-clear", action="store_true", help="Only include items after last context clear")
@@ -872,7 +887,7 @@ def build_parser() -> argparse.ArgumentParser:
     def _add_export_flags(sp: argparse.ArgumentParser) -> None:
         sp.add_argument("--session", default="current", help="'current' or session ID / prefix")
         sp.add_argument("--source", default=None, help="'auto', 'local', or remoteSources key/name")
-        sp.add_argument("--host", default="auto", help="'auto', 'orca', or 't3'")
+        sp.add_argument("--host", default="auto", help="'auto', 'orca', 'codex', or 't3'")
         sp.add_argument("--mode", choices=VALID_MODES, default=None, help="Export detail level")
         sp.add_argument("--style", choices=VALID_STYLES, default=None, help="Page visual skin ('pixel' default, or 'mira')")
         sp.add_argument("--title", default=None, help="Override page title")
@@ -896,7 +911,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp_upd = sub.add_parser("update", help="Re-export and atomically update an existing share slug")
     sp_upd.add_argument("slug")
     sp_upd.add_argument("--source", default=None)
-    sp_upd.add_argument("--host", default=None, help="'auto', 'orca', or 't3' (default: as recorded)")
+    sp_upd.add_argument("--host", default=None, help="'auto', 'orca', 'codex', or 't3' (default: as recorded)")
     sp_upd.add_argument("--mode", choices=VALID_MODES, default=None)
     sp_upd.add_argument("--style", choices=VALID_STYLES, default=None)
     sp_upd.add_argument("--title", default=None)

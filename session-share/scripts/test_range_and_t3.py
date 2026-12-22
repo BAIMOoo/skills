@@ -547,7 +547,9 @@ class TestRangeCli(_LocalTzMixin, _T3Case):
             json.dumps({"defaultPublisher": "local-preview", "publishers": {"local-preview": {"dir": str(self.published)}}}),
             encoding="utf-8",
         )
-        self.env = mock.patch.dict(os.environ, {"T3CODE_THREAD_ID": MAIN_THREAD})
+        self.env = mock.patch.dict(os.environ, {
+            "T3CODE_THREAD_ID": MAIN_THREAD, "CODEX_THREAD_ID": "", "CODEX_HOME": str(self.root / "no-codex"),
+        })
         self.env.start()
 
     def tearDown(self) -> None:
